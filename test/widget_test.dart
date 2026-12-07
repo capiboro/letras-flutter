@@ -135,7 +135,7 @@ void main() {
     await snap('07_juego_boca_abajo');
     await tapText(tester, 'REVELAR');
     // El nombre de quien empieza aparece en grande y luego se va.
-    final banner = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_TurnBanner');
+    final banner = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'TurnBanner');
     expect(banner, findsOneWidget);
     await tester.pump(const Duration(milliseconds: 500));
     expect(banner, findsNothing);

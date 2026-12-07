@@ -98,7 +98,7 @@ class _GameScreenState extends State<GameScreen> {
   void _announce(String text) {
     _turnBannerTimer?.cancel();
     setState(() => _turnBanner = _FloatItem(++_floatId, text, true));
-    _turnBannerTimer = Timer(_TurnBanner.duration, () {
+    _turnBannerTimer = Timer(TurnBanner.duration, () {
       if (mounted) setState(() => _turnBanner = null);
     });
   }
@@ -203,7 +203,7 @@ class _GameScreenState extends State<GameScreen> {
                           child: Stack(children: [
                             Positioned.fill(child: _table(s)),
                             if (_turnBanner case final b?)
-                              Positioned.fill(child: _TurnBanner(key: ValueKey(b.id), text: b.text)),
+                              Positioned.fill(child: TurnBanner(key: ValueKey(b.id), text: b.text)),
                           ]),
                         ),
                         _panel(s),
@@ -809,8 +809,8 @@ class _FloatingPoints extends StatelessWidget {
 
 /// Nombre del jugador en turno, en grande sobre la mesa: aparece, se queda un
 /// momento y se desvanece. No bloquea los toques.
-class _TurnBanner extends StatelessWidget {
-  const _TurnBanner({super.key, required this.text});
+class TurnBanner extends StatelessWidget {
+  const TurnBanner({super.key, required this.text});
 
   static const duration = Duration(milliseconds: 1400);
 

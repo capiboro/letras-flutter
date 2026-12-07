@@ -9,6 +9,7 @@ import '../services.dart';
 import '../theme.dart';
 import 'end_screen.dart';
 import 'game_screen.dart';
+import 'tv_screen.dart';
 import 'writing_screen.dart';
 import 'leader_screens.dart';
 
@@ -194,8 +195,9 @@ class _GuestRootState extends State<GuestRoot> {
   Widget build(BuildContext context) => ValueListenableBuilder<GameState>(
         valueListenable: session.state,
         builder: (context, state, _) => switch (state.phase) {
-          Phase.setup => LobbyScreen(session: session),
           Phase.ended => EndScreen(guest: session),
+          _ when session.status.value == JoinStatus.watching => TvScreen(session: session),
+          Phase.setup => LobbyScreen(session: session),
           _ when _writingPlayer => WritingGuestScreen(session: session),
           _ => GameScreen(guest: session),
         },
