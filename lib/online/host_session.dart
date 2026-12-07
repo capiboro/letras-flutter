@@ -204,7 +204,12 @@ class HostSession {
       'winner': ranking.isEmpty ? null : ranking.first.name,
       'scores': [for (final p in ranking) {'name': p.name, 'score': s.scoreOf(p.id)}],
       'activeEffects': [for (final e in s.config.activeEffects(s.mode)) e.key],
-      'timeMax': s.config.timeMax,
+      'difficulty': s.config.difficulty.name,
+      if (s.mode == GameMode.writing) ...{
+        'writeTime': s.config.writeTime,
+        'scoring': s.config.scoring.name,
+      } else
+        'timeMax': s.config.timeMax,
       'device': kIsWeb ? 'web' : defaultTargetPlatform.name,
       'app': 'flutter',
     }).catchError((Object _) {}); // las estadísticas no deben molestar al jugar
