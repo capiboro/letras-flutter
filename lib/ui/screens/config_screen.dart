@@ -482,7 +482,7 @@ class _Steps extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const labels = ['Jugadores', 'Tiempos', 'Efectos'];
+    const labels = ['Jugadores', 'Reglas', 'Efectos'];
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
       child: Row(
