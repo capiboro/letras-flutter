@@ -391,18 +391,34 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   Widget _effectsStep(GameState state) {
     final cfg = state.config;
+    Widget row(Effect e) => _EffectRow(
+          effect: e,
+          setting: cfg.setting(e),
+          unavailable: !e.allowedIn(state.mode),
+          onToggle: (on) => _setConfig((c) => c.withEffect(e, c.setting(e).copyWith(active: on))),
+          onPoints: (d) => _setConfig(
+              (c) => c.withEffect(e, c.setting(e).copyWith(points: c.setting(e).points + d))),
+        );
+    void setAll(bool on) => _setConfig((c) => c.copyWith(effects: {
+          for (final e in Effect.values) e: c.setting(e).copyWith(active: on),
+        }));
+    const effects = Effect.values;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _header('EFECTOS'),
-        for (final e in Effect.values) ...[
-          _EffectRow(
-            effect: e,
-            setting: cfg.setting(e),
-            unavailable: !e.allowedIn(state.mode),
-            onToggle: (on) => _setConfig((c) => c.withEffect(e, c.setting(e).copyWith(active: on))),
-            onPoints: (d) => _setConfig(
-                (c) => c.withEffect(e, c.setting(e).copyWith(points: c.setting(e).points + d))),
+        Row(children: [
+          Expanded(child: _header('EFECTOS · toca para activar o desactivar')),
+          SmallLink('Todos', onPressed: () => setAll(true)),
+          SmallLink('Ninguno', onPressed: () => setAll(false)),
+        ]),
+        // Dos columnas, para que quepan sin desplazarse en un celular horizontal.
+        for (var i = 0; i < effects.length; i += 2) ...[
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: row(effects[i])),
+              const SizedBox(width: 8),
+              Expanded(child: i + 1 < effects.length ? row(effects[i + 1]) : const SizedBox()),
+            ]),
           ),
           const SizedBox(height: 6),
         ],
@@ -566,57 +582,76 @@ class _EffectRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = EffectStyle.of(effect);
-    Widget ptsButton(String label, int delta) => InkWell(
-          customBorder: const CircleBorder(),
+    final on = setting.active && !unavailable;
+    // Botones de puntos grandes y con su propio toque (no cambian el interruptor).
+    Widget ptsButton(String label, int delta) => InkResponse(
+          radius: 20,
           onTap: () => onPoints(delta),
           child: Container(
-            width: 24,
-            height: 24,
+            width: 30,
+            height: 30,
             alignment: Alignment.center,
-            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Palette.white(.18))),
-            child: Text(label, style: txt(14, color: Palette.white(.5), height: 1)),
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Palette.white(.25))),
+            child: Text(label, style: txt(16, color: Palette.white(.7), height: 1)),
           ),
         );
     return Opacity(
       opacity: unavailable ? .35 : 1,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-        decoration: BoxDecoration(
-          color: style.bg,
-          border: Border.all(color: style.border),
+      child: Material(
+        color: on ? style.bg : Palette.white(.03),
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(9),
+          side: BorderSide(color: on ? style.border : Palette.white(.08)),
         ),
-        child: Row(children: [
-          Container(
-            width: 26,
-            height: 26,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: style.card, borderRadius: BorderRadius.circular(6)),
-            child: Text(effect.icon, style: const TextStyle(fontSize: 13, color: Colors.white)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: unavailable ? null : () => onToggle(!setting.active),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            child: Row(children: [
+              Opacity(
+                opacity: on ? 1 : .4,
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: style.card, borderRadius: BorderRadius.circular(6)),
+                  child: Text(effect.icon, style: const TextStyle(fontSize: 13, color: Colors.white)),
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(effect.label,
+                        style: txt(11, color: on ? style.name : Palette.white(.35), bold: true)),
+                    Text(
+                      unavailable ? 'No se usa en Competencia' : (on ? effect.description : 'Desactivado'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: txt(9, color: Palette.white(on ? .4 : .25)),
+                    ),
+                  ],
+                ),
+              ),
+              LetrasToggle(value: on, onChanged: unavailable ? null : onToggle),
+              const SizedBox(width: 6),
+              if (on) ...[
+                ptsButton('−', -1),
+                SizedBox(
+                  width: 22,
+                  child: Text('${setting.points}',
+                      textAlign: TextAlign.center, style: txt(14, color: Palette.gold, bold: true)),
+                ),
+                ptsButton('+', 1),
+              ] else
+                // Mismo ancho, para que las filas no salten al activar.
+                const SizedBox(width: 82),
+            ]),
           ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(effect.label, style: txt(11, color: style.name, bold: true)),
-                Text(unavailable ? 'No se usa en Competencia' : effect.description,
-                    style: txt(9, color: Palette.white(.4))),
-              ],
-            ),
-          ),
-          LetrasToggle(value: setting.active, onChanged: unavailable ? null : onToggle),
-          const SizedBox(width: 8),
-          ptsButton('−', -1),
-          SizedBox(
-            width: 20,
-            child: Text('${setting.points}',
-                textAlign: TextAlign.center, style: txt(13, color: Palette.gold, bold: true)),
-          ),
-          ptsButton('+', 1),
-          const SizedBox(width: 3),
-          Text('pts', style: txt(9, color: Palette.white(.3))),
-        ]),
+        ),
       ),
     );
   }

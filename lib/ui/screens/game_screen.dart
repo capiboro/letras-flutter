@@ -46,6 +46,10 @@ class _GameScreenState extends State<GameScreen> {
   int? _buzzedRound;
   bool _buzzLost = false;
 
+  /// Anuncio grande del jugador que empieza su turno.
+  _FloatItem? _turnBanner;
+  Timer? _turnBannerTimer;
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +59,7 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void dispose() {
     _state.removeListener(_onChange);
+    _turnBannerTimer?.cancel();
     super.dispose();
   }
 
@@ -71,6 +76,28 @@ class _GameScreenState extends State<GameScreen> {
       _buzzedRound = null;
       _buzzLost = false;
     }
+    if (_turnStarted(prev, next)) _announceTurn(next.currentPlayer!);
+  }
+
+  /// ¿Empezó el turno de alguien? (Normal: cada jugador; Competencia: quien buzzeó.)
+  static bool _turnStarted(GameState prev, GameState next) {
+    if (next.currentPlayer == null) return false;
+    return switch (next.phase) {
+      Phase.playerTurn => prev.phase != Phase.playerTurn ||
+          prev.currentPlayerIndex != next.currentPlayerIndex ||
+          prev.round != next.round,
+      Phase.buzzed => prev.phase != Phase.buzzed || prev.round != next.round,
+      _ => false,
+    };
+  }
+
+  void _announceTurn(Player p) {
+    final text = p.id == guest?.myId ? '¡TU TURNO!' : p.name.toUpperCase();
+    _turnBannerTimer?.cancel();
+    setState(() => _turnBanner = _FloatItem(++_floatId, text, true));
+    _turnBannerTimer = Timer(_TurnBanner.duration, () {
+      if (mounted) setState(() => _turnBanner = null);
+    });
   }
 
   void _float(String text, {required bool positive}) {
@@ -167,7 +194,13 @@ class _GameScreenState extends State<GameScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(child: _table(s)),
+                        Expanded(
+                          child: Stack(children: [
+                            Positioned.fill(child: _table(s)),
+                            if (_turnBanner case final b?)
+                              Positioned.fill(child: _TurnBanner(key: ValueKey(b.id), text: b.text)),
+                          ]),
+                        ),
                         _panel(s),
                       ],
                     ),
@@ -744,6 +777,51 @@ class _FloatingPoints extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Nombre del jugador en turno, en grande sobre la mesa: aparece, se queda un
+/// momento y se desvanece. No bloquea los toques.
+class _TurnBanner extends StatelessWidget {
+  const _TurnBanner({super.key, required this.text});
+
+  static const duration = Duration(milliseconds: 1400);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: duration,
+          builder: (context, t, child) {
+            // 0–15 %: entra creciendo; 15–55 %: quieto; 55–100 %: se desvanece.
+            final opacity = t < .15 ? t / .15 : (t < .55 ? 1.0 : 1 - (t - .55) / .45);
+            final scale = t < .15 ? .7 + .3 * Curves.easeOutBack.transform(t / .15) : 1 + .08 * ((t - .15) / .85);
+            return Opacity(
+              opacity: opacity.clamp(0, 1),
+              child: Transform.scale(scale: scale, child: child),
+            );
+          },
+          child: Center(
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: vw(context, 18, 3, 40), vertical: vw(context, 8, 1.2, 16)),
+              decoration: BoxDecoration(
+                color: Palette.bg.withValues(alpha: .72),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Palette.gold.withValues(alpha: .5)),
+              ),
+              child: FittedBox(
+                child: Text(
+                  text,
+                  style: txt(vw(context, 34, 7, 90), bold: true, color: Palette.gold, spacing: 3, shadows: [
+                    Shadow(color: Palette.gold.withValues(alpha: .6), blurRadius: 24),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Parpadeo suave del nombre del jugador en turno.
