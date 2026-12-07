@@ -20,7 +20,10 @@ import 'firebase_options.dart';
 ///   state:     GameState.toJson()        ← solo lo escribe el líder
 ///   joins/{uid}: {name, error?}          ← el jugador pide entrar
 ///   buzz:      {uid, round}              ← el primero en presionar
-///   answers/{uid}: {round, text, at}     ← modo Escrito, una por ronda
+///
+/// answers/{CODE}/{uid}: {round, text, at} ← modo Escrito, una por ronda.
+///   Fuera de la partida: solo las lee el líder (y cada uno la suya), así
+///   nadie ve las palabras de los demás mientras se escribe.
 /// ```
 class FirebaseBackend implements GameBackend {
   FirebaseBackend._(this._db, this.userId);
@@ -119,7 +122,7 @@ class FirebaseBackend implements GameBackend {
     try {
       // Las reglas aceptan una por ronda, solo mientras se escribe, y exigen
       // la hora del servidor (así el orden de llegada no se puede falsear).
-      await _game(code).child('answers/$userId').set({
+      await _db.ref('answers/$code/$userId').set({
         'round': round,
         'text': text,
         'at': ServerValue.timestamp,
@@ -132,7 +135,14 @@ class FirebaseBackend implements GameBackend {
   }
 
   @override
-  Future<void> deleteGame(String code) => _game(code).remove();
+  Stream<Map<String, WrittenAnswer>> watchAnswers(String code) =>
+      _db.ref('answers/$code').onValue.map((e) => parseAnswers(e.snapshot.value));
+
+  @override
+  Future<void> deleteGame(String code) async {
+    await _db.ref('answers/$code').remove();
+    await _game(code).remove();
+  }
 
   @override
   Future<void> sendFeedback({required String name, required String text}) =>

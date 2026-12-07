@@ -107,7 +107,9 @@ class GameState {
     required this.lastOutcome,
     required List<RoundRecord> history,
     required List<AnswerResult> roundResults,
+    required List<String> answered,
   })  : roundResults = List.unmodifiable(roundResults),
+        answered = List.unmodifiable(answered),
         players = List.unmodifiable(players),
         scores = Map.unmodifiable(scores),
         deck = List.unmodifiable(deck),
@@ -137,6 +139,7 @@ class GameState {
         lastOutcome: null,
         history: const [],
         roundResults: const [],
+        answered: const [],
       );
 
   final GameMode mode;
@@ -172,7 +175,12 @@ class GameState {
   /// Modo Escrito: resultado de la última ronda cerrada (vacío al robar).
   final List<AnswerResult> roundResults;
 
-  /// Respuestas aceptadas solo mientras se escribe.
+  /// Modo Escrito: ids de quienes ya respondieron en esta ronda, en orden de
+  /// llegada. Las palabras no se publican hasta cerrar la ronda: las lee solo
+  /// el líder.
+  final List<String> answered;
+
+  /// Margen para las respuestas que vienen en camino cuando vence el reloj.
   static const answerGraceMs = 1500;
 
   // ── Consultas ──
@@ -286,6 +294,7 @@ class GameState {
       round: round + 1,
       timerSeconds: seconds,
       roundResults: const [],
+      answered: const [],
       currentPlayerIndex: null,
       buzzedPlayerId: null,
       timerStartedAt: null,
@@ -357,6 +366,19 @@ class GameState {
   bool everyoneAnswered(Map<String, WrittenAnswer> answers) =>
       players.every((p) => answers[p.id]?.round == round);
 
+  /// Modo Escrito: publica quiénes respondieron (sin sus palabras). Solo
+  /// mientras se escribe; si no cambia nada, devuelve el mismo estado.
+  GameState withAnswers(Map<String, WrittenAnswer> answers) {
+    if (phase != Phase.writing) return this;
+    final ids = [
+      for (final e in (answers.entries.where((e) => e.value.round == round && playerById(e.key) != null).toList()
+        ..sort((a, b) => a.value.at.compareTo(b.value.at))))
+        e.key,
+    ];
+    if (ids.length == answered.length && ids.every(answered.contains)) return this;
+    return _copy(answered: ids);
+  }
+
   /// Modo Escrito: cierra la ronda (se acabó el tiempo o respondieron todos),
   /// revisa las respuestas y reparte los puntos.
   ///
@@ -425,6 +447,7 @@ class GameState {
       lastOutcome: null,
       history: const [],
       roundResults: const [],
+      answered: const [],
     );
   }
 
@@ -442,6 +465,7 @@ class GameState {
         lastOutcome: null,
         history: const [],
         roundResults: const [],
+        answered: const [],
       );
 
   GameState _award(String playerId, int points) => _copy(
@@ -496,6 +520,7 @@ class GameState {
     Object? lastOutcome = _unset,
     List<RoundRecord>? history,
     List<AnswerResult>? roundResults,
+    List<String>? answered,
   }) =>
       GameState._(
         mode: mode,
@@ -522,6 +547,7 @@ class GameState {
             : lastOutcome as RoundOutcome?,
         history: history ?? this.history,
         roundResults: roundResults ?? this.roundResults,
+        answered: answered ?? this.answered,
       );
 
   // ── Firebase ──
@@ -545,6 +571,7 @@ class GameState {
           for (final r in history) {'round': r.round, 'winner': r.winnerId},
         ],
         'results': [for (final r in roundResults) r.toJson()],
+        'answered': [...answered],
       };
 
   /// Lee el estado guardado. Tolera lo que hace Firebase: borra listas y mapas
@@ -580,6 +607,7 @@ class GameState {
           RoundRecord(round: (m['round'] as num).toInt(), winnerId: m['winner'] as String),
       ],
       roundResults: [for (final m in maps(json['results'])) AnswerResult.fromJson(m)],
+      answered: [for (final id in _list(json['answered'])) id as String],
     );
   }
 

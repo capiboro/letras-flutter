@@ -51,6 +51,7 @@ class HostSession {
   bool _closing = false;
 
   StreamSubscription<GameRecord?>? _sub;
+  StreamSubscription<Map<String, WrittenAnswer>>? _answersSub;
   Timer? _expiry;
   Future<void> _saving = Future.value();
 
@@ -174,6 +175,8 @@ class HostSession {
     _expiry?.cancel();
     await _sub?.cancel();
     _sub = null;
+    await _answersSub?.cancel();
+    _answersSub = null;
     await _saving;
   }
 
@@ -232,9 +235,15 @@ class HostSession {
       }
       _handleJoins(record);
       _handleBuzz(record);
-      answers.value = record.answers;
-      _closeWriting();
     });
+    if (state.value.mode == GameMode.writing) {
+      _answersSub = backend.watchAnswers(code).listen((a) {
+        answers.value = a;
+        // Publica quiénes respondieron (sin las palabras) y cierra si están todos.
+        _apply((s) => s.withAnswers(a));
+        _closeWriting();
+      });
+    }
   }
 
   void _handleJoins(GameRecord record) {

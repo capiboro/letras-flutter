@@ -272,6 +272,10 @@ void main() {
       expect(await a.submitAnswer('otra'), isFalse, reason: 'una sola por ronda');
       expect(h.state.value.phase, Phase.writing, reason: 'falta Bob');
       expect(h.answers.value.keys, ['alice']);
+      expect(b.state.value.answered, ['alice'], reason: 'Bob ve que Alice respondió...');
+      expect(() => server.client('bob').watchAnswers(h.code), throwsA(anything),
+          reason: '...pero no puede leer qué escribió');
+      expect(a.sent.value?.text, blue);
 
       expect(await b.submitAnswer(red), isTrue);
       await settle();

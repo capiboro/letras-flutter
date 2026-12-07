@@ -193,7 +193,8 @@ for (const [i, { name, file, legacyOpen }] of ruleSets.entries()) {
     describe('respuestas del modo Escrito', () => {
       const writing = state({ mode: 'escrito', phase: 'writing', round: 3 });
       const answer = (extra = {}) => ({ round: 3, text: 'PATO', at: SERVER_TIME, ...extra });
-      const ref = (uid, who = uid) => db(uid).ref(`games/ABCD/answers/${who}`);
+      const saved = (text = 'GATO') => ({ round: 3, text, at: Date.now() });
+      const ref = (uid, who = uid) => db(uid).ref(`answers/ABCD/${who}`);
 
       test('cada jugador envía la suya mientras se escribe', async () => {
         await seedGame(writing);
@@ -201,20 +202,30 @@ for (const [i, { name, file, legacyOpen }] of ruleSets.entries()) {
         await assertSucceeds(ref('bob').set(answer({ text: 'GATO ROJO' })));
       });
 
+      test('nadie lee las de los demás; el líder lee todas', async () => {
+        await seedGame(writing);
+        await seed('answers/ABCD', { alice: saved('PATO'), bob: saved('GATO') });
+        await assertFails(db('alice').ref('answers/ABCD').get());
+        await assertFails(db('alice').ref('answers/ABCD/bob').get());
+        await assertSucceeds(db('alice').ref('answers/ABCD/alice').get());
+        await assertSucceeds(db('leader').ref('answers/ABCD').get());
+        await assertFails(db('carol').ref('answers/ABCD').get());
+      });
+
       test('una sola por ronda; en la siguiente, otra', async () => {
         await seedGame(writing);
         await assertSucceeds(ref('alice').set(answer()));
         await assertFails(ref('alice').set(answer({ text: 'OTRA' })));
-        await seedGame(state({ mode: 'escrito', phase: 'writing', round: 4 }), {
-          answers: { alice: { round: 3, text: 'PATO', at: Date.now() } },
-        });
+        await seedGame(state({ mode: 'escrito', phase: 'writing', round: 4 }));
         await assertSucceeds(ref('alice').set(answer({ round: 4 })));
       });
 
       test('nadie responde a nombre de otro ni borra la de otro', async () => {
-        await seedGame(writing, { answers: { bob: { round: 3, text: 'GATO', at: Date.now() } } });
+        await seedGame(writing);
+        await seed('answers/ABCD/bob', saved());
         await assertFails(ref('alice', 'bob').set(answer()));
         await assertFails(ref('alice', 'bob').remove());
+        await assertFails(db('alice').ref('answers/ABCD').remove());
       });
 
       test('solo en la ronda actual, mientras se escribe y siendo jugador', async () => {
@@ -223,6 +234,7 @@ for (const [i, { name, file, legacyOpen }] of ruleSets.entries()) {
         await assertFails(ref('carol').set(answer()));
         await seedGame(state({ mode: 'escrito', phase: 'waitingToDraw', round: 3 }));
         await assertFails(ref('alice').set(answer()));
+        await assertFails(db('alice').ref('answers/ZZZZ/alice').set(answer()));
       });
 
       test('la hora tiene que ser la del servidor', async () => {
@@ -238,9 +250,18 @@ for (const [i, { name, file, legacyOpen }] of ruleSets.entries()) {
         await assertSucceeds(ref('alice').set(answer({ text: 'A'.repeat(60) })));
       });
 
-      test('el líder puede borrarlas (al borrar la partida)', async () => {
-        await seedGame(writing, { answers: { bob: { round: 3, text: 'GATO', at: Date.now() } } });
-        await assertSucceeds(db('leader').ref('games/ABCD/answers').remove());
+      test('las borra el líder, o cualquiera si la partida ya no existe', async () => {
+        await seedGame(writing);
+        await seed('answers/ABCD/bob', saved());
+        await assertSucceeds(db('leader').ref('answers/ABCD').remove());
+        await seed('answers/ABCD/bob', saved());
+        await seed('games/ABCD', null);
+        await assertSucceeds(db('carol').ref('answers/ABCD').remove());
+      });
+
+      test('el líder no inventa respuestas', async () => {
+        await seedGame(writing);
+        await assertFails(db('leader').ref('answers/ABCD/alice').set(answer()));
       });
     });
 

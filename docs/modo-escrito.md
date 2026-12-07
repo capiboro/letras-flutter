@@ -114,10 +114,16 @@ la del servidor. Así nadie gana adelantando la hora de su teléfono.
 
 ## Seguridad (Firebase)
 
-- Cada jugador escribe solo su respuesta (`games/$code/answers/$uid`), una vez por
-  ronda y solo mientras la ronda está abierta. La hora es la del servidor.
-- Solo el líder escribe el estado y los puntos, como hoy.
-- Las respuestas de una ronda se borran al robar la siguiente.
+- Las respuestas van **fuera de la partida**, en `answers/$code/$uid`. Solo el
+  líder las lee todas, y cada jugador solo la suya. Así nadie puede espiar ni copiar
+  la palabra de otro mientras se escribe, ni siquiera leyendo Firebase directamente.
+- El líder publica en el estado solo **quiénes** respondieron (`answered`), para el
+  contador "respondieron 2 de 4". Las palabras se publican al cerrar la ronda,
+  junto con los resultados.
+- Cada jugador escribe solo su respuesta, una vez por ronda y solo mientras la
+  ronda está abierta. La hora tiene que ser la del servidor.
+- Solo el líder escribe el estado y los puntos, como hoy. El líder no puede
+  inventar respuestas: solo puede borrarlas, y lo hace al cerrar la partida.
 
 ## Orden de trabajo propuesto
 

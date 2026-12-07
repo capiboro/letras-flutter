@@ -18,6 +18,22 @@ class MemoryServer {
   final analytics = <Map<String, dynamic>>[];
   final _watchers = <String, Set<StreamController<GameRecord?>>>{};
 
+  /// answers/{código}: fuera de la partida, como en Firebase.
+  final _answers = <String, Map<String, dynamic>>{};
+  final _answerWatchers = <String, Set<StreamController<Map<String, WrittenAnswer>>>>{};
+
+  Map<String, WrittenAnswer> answersOf(String code) =>
+      parseAnswers(jsonDecode(jsonEncode(_answers[code] ?? const {})));
+
+  void _answersChanged(String code) {
+    final snapshot = answersOf(code);
+    for (final c in [...?_answerWatchers[code]]) {
+      scheduleMicrotask(() {
+        if (!c.isClosed) c.add(snapshot);
+      });
+    }
+  }
+
   MemoryBackend client(String uid) => MemoryBackend(this, uid);
 
   Map<String, dynamic>? raw(String code) => _games[code];
@@ -134,11 +150,27 @@ class MemoryBackend implements GameBackend {
   }
 
   @override
+  Stream<Map<String, WrittenAnswer>> watchAnswers(String code) {
+    if (server._games[code]?['leader'] != userId) server._denied();
+    late final StreamController<Map<String, WrittenAnswer>> c;
+    c = StreamController(
+      onListen: () {
+        server._answerWatchers.putIfAbsent(code, () => {}).add(c);
+        scheduleMicrotask(() {
+          if (!c.isClosed) c.add(server.answersOf(code));
+        });
+      },
+      onCancel: () => server._answerWatchers[code]?.remove(c),
+    );
+    return c.stream;
+  }
+
+  @override
   Future<bool> submitAnswer(String code, int round, String text) async {
     server._checkWritable();
     final g = _game(code);
     final state = g['state'] as Map;
-    final answers = (g['answers'] ??= <String, dynamic>{}) as Map;
+    final answers = server._answers.putIfAbsent(code, () => <String, dynamic>{});
     final current = answers[userId] as Map?;
     final ok = state['phase'] == 'writing' &&
         state['round'] == round &&
@@ -148,7 +180,7 @@ class MemoryBackend implements GameBackend {
         (current == null || current['round'] != round);
     if (!ok) return false;
     answers[userId] = {'round': round, 'text': text, 'at': now()};
-    server._changed(code);
+    server._answersChanged(code);
     return true;
   }
 
@@ -169,6 +201,7 @@ class MemoryBackend implements GameBackend {
     server._checkWritable();
     if (_game(code)['leader'] != userId) server._denied();
     server._games.remove(code);
+    server._answers.remove(code);
     server._changed(code);
   }
 }

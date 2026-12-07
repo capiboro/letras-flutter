@@ -41,7 +41,6 @@ class GameRecord {
     required this.state,
     this.joins = const {},
     this.buzz,
-    this.answers = const {},
   });
 
   final String leaderId;
@@ -50,9 +49,6 @@ class GameRecord {
   /// Por id de usuario.
   final Map<String, JoinRequest> joins;
   final BuzzRecord? buzz;
-
-  /// Modo Escrito: última respuesta de cada jugador, por id de usuario.
-  final Map<String, WrittenAnswer> answers;
 
   factory GameRecord.fromJson(Map<dynamic, dynamic> json) {
     final joins = (json['joins'] as Map?) ?? const {};
@@ -68,18 +64,21 @@ class GameRecord {
       buzz: buzz == null
           ? null
           : BuzzRecord(playerId: buzz['uid'] as String, round: (buzz['round'] as num).toInt()),
-      answers: {
-        for (final MapEntry(:key, :value) in ((json['answers'] as Map?) ?? const {}).entries)
+    );
+  }
+}
+
+/// Lee `answers/{código}` (modo Escrito): la última respuesta de cada jugador.
+Map<String, WrittenAnswer> parseAnswers(Object? raw) => {
+      if (raw is Map)
+        for (final MapEntry(:key, :value) in raw.entries)
           if (value is Map && value['text'] is String && value['round'] is num && value['at'] is num)
             key as String: WrittenAnswer(
               round: (value['round'] as num).toInt(),
               text: value['text'] as String,
               at: (value['at'] as num).toInt(),
             ),
-      },
-    );
-  }
-}
+    };
 
 /// Lo que el juego necesita de un servidor. La implementación real es
 /// [FirebaseBackend]; en las pruebas se usa una en memoria.
@@ -116,7 +115,13 @@ abstract interface class GameBackend {
 
   /// Modo Escrito: envía la respuesta de esta ronda, con la hora del servidor.
   /// `false` si se rechazó (ya respondió, o la ronda está cerrada).
+  ///
+  /// Las respuestas van fuera de la partida (`answers/{código}`) para que los
+  /// demás jugadores no puedan leerlas mientras se escribe.
   Future<bool> submitAnswer(String code, int round, String text);
+
+  /// Modo Escrito, solo el líder: las respuestas de todos.
+  Stream<Map<String, WrittenAnswer>> watchAnswers(String code);
 
   /// Largo máximo de una respuesta (dos palabras con Doble).
   static const maxAnswerLength = 60;

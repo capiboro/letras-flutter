@@ -31,7 +31,6 @@ enum JoinStatus {
 class GuestSession {
   GuestSession._(this.backend, this.code, GameRecord first, {required bool asPlayer})
       : state = ValueNotifier(first.state),
-        answers = ValueNotifier(first.answers),
         status = ValueNotifier(asPlayer ? JoinStatus.pending : JoinStatus.watching);
 
   final GameBackend backend;
@@ -39,9 +38,9 @@ class GuestSession {
   final ValueNotifier<GameState> state;
   final ValueNotifier<JoinStatus> status;
 
-  /// Modo Escrito: respuestas enviadas (de todos; la pantalla solo muestra
-  /// cuántas van hasta que se cierra la ronda).
-  final ValueNotifier<Map<String, WrittenAnswer>> answers;
+  /// Modo Escrito: lo que envié en esta ronda (para mostrarlo; el servidor no
+  /// deja que los jugadores lean las respuestas).
+  final ValueNotifier<({int round, String text})?> sent = ValueNotifier(null);
 
   /// Motivo del rechazo ([RuleViolation.name]), si [status] es rejected.
   final ValueNotifier<String?> rejection = ValueNotifier(null);
@@ -91,14 +90,13 @@ class GuestSession {
     return backend.buzz(code, state.value.round);
   }
 
-  /// Modo Escrito: mi respuesta de esta ronda, si ya la envié.
-  WrittenAnswer? get myAnswer {
-    final a = answers.value[myId];
-    return a != null && a.round == state.value.round ? a : null;
-  }
+  /// Modo Escrito: ¿ya respondí en esta ronda? (Según el líder, o porque la
+  /// acabo de enviar.)
+  bool get answeredThisRound =>
+      state.value.answered.contains(myId) || sent.value?.round == state.value.round;
 
   bool get canAnswer =>
-      status.value == JoinStatus.joined && state.value.phase == Phase.writing && myAnswer == null;
+      status.value == JoinStatus.joined && state.value.phase == Phase.writing && !answeredThisRound;
 
   /// Envía la respuesta (una por ronda). `true` si el servidor la aceptó.
   Future<bool> submitAnswer(String text) async {
@@ -107,7 +105,10 @@ class GuestSession {
     final short = clean.length > GameBackend.maxAnswerLength
         ? clean.substring(0, GameBackend.maxAnswerLength)
         : clean;
-    return backend.submitAnswer(code, state.value.round, short);
+    final round = state.value.round;
+    final ok = await backend.submitAnswer(code, round, short);
+    if (ok) sent.value = (round: round, text: short);
+    return ok;
   }
 
   /// Segundos que le quedan al reloj, según la hora del servidor.
@@ -124,7 +125,6 @@ class GuestSession {
       return;
     }
     state.value = record.state;
-    answers.value = record.answers;
     if (status.value == JoinStatus.watching) return;
     if (record.state.playerById(myId) != null) {
       status.value = JoinStatus.joined;
