@@ -1,6 +1,7 @@
 # Modo Escrito: diseño
 
-Estado: **propuesta para revisar** (2026-12-07). Nada de esto está construido.
+Estado: **construido** (2026-12-07), con pruebas. Falta probarlo en dispositivos reales.
+Las cuatro propuestas de abajo quedaron implementadas tal como se describen.
 
 ## Idea
 
@@ -83,8 +84,8 @@ El líder elige una de estas formas en la configuración del modo:
 
 Las respuestas incorrectas restan 1 punto, como hoy, con un mínimo de 0.
 
-**Por definir:** si el error también resta en este modo. Al escribir a la carrera
-puede castigar mucho.
+Implementado así: el error resta 1 también en este modo; quien no responde a tiempo
+no suma ni resta.
 
 ## Orden de llegada
 

@@ -1,6 +1,6 @@
 # LETRAS en Flutter: dónde quedamos
 
-Última actualización: 2026-12-07.
+Última actualización: 2026-12-07 (noche).
 
 ## Plan
 
@@ -10,7 +10,26 @@
 | 2. Modelo del juego con pruebas (`lib/game/`) | Hecho |
 | 3. Firebase y reglas de seguridad (`lib/online/`, `firebase/`) | Hecho; reglas de transición publicadas |
 | 4. Pantallas (`lib/ui/`, `lib/app.dart`) | Hecho y probado: Normal en celular Android contra Firebase real; Normal y Competencia (3 ventanas) en web contra emuladores |
-| 5. GitHub Actions: generar la APK y publicar la web | En curso: repositorio creado y flujo `.github/workflows/publicar.yml` |
+| 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; 9 commits locales aún sin subir |
+| 6. Modo Escrito, vista para TV y aviso de versión | Hecho en local, con pruebas; falta probarlo en dispositivos reales |
+
+## Avances del 2026-12-07 (tarde), aún sin subir a GitHub
+
+- **Mazo con R** (6 cartas por color) y **selector de dificultad** de vuelta: decide cuántos
+  efectos trae cada mano (2 a 5). El paso 2 de configuración se llama ahora "Reglas".
+- **Anuncio del turno** en grande y pantalla de efectos más cómoda.
+- **Modo Escrito** (diseño en `docs/modo-escrito.md`): revisión automática con diccionario
+  RLA-ES (`tool/build_dictionary.py` + `tool/palabras_extra.txt`), tres formas de puntaje,
+  respuestas privadas en `answers/{código}` hasta cerrar la ronda, pantallas del jugador
+  (vertical), del líder y configuración.
+- **Vista para TV**: sala con QR, juego y resultados en grande; la pantalla no se apaga.
+- **Bots** para probar con los emuladores: `firebase/scripts/bots.js`.
+- **Aviso de versión nueva**: la publicación deja `apk.json` junto a `letras.apk`; la app
+  avisa si hay una versión mayor y ACTUALIZAR abre la descarga.
+- Verificado al cierre: `flutter analyze` sin observaciones, `flutter test` 137 OK,
+  reglas de Firebase 76 OK.
+- **Ojo al subir:** las reglas nuevas (`answers/`) hay que publicarlas en Firebase antes de
+  jugar el modo Escrito contra la base real.
 
 ## Paso 5 (2026-12-07)
 
@@ -57,14 +76,8 @@
 
 ## Pendientes y decisiones
 
-- **Agregar la R al mazo** (Boris lo confirmó). Revisarlo junto con otras mejoras.
-- Se quitó el selector de dificultad: confirmar si se quiere de vuelta.
-- Paso 5:
-  - Elegir el repositorio. Recomendado: uno nuevo, no `letras-juego`.
-  - Crear una clave de firma propia para la APK. Hoy se firma con la clave de prueba del
-    computador, y sin una clave fija los amigos no podrán instalar las actualizaciones encima.
-  - Definir `WEB_URL` (enlace para compartir desde Android).
-  - Incluir la licencia de la fuente Tinos.
+- Subir los commits locales (`git push`): eso dispara la publicación de la APK y la web.
+- Probar el modo Escrito y la vista para TV en dispositivos reales.
 - Cuando se retire el juego HTML: publicar `firebase/database.rules.json` (las reglas finales).
 
 ## Datos útiles
