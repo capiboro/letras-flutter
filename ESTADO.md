@@ -10,7 +10,7 @@
 | 2. Modelo del juego con pruebas (`lib/game/`) | Hecho |
 | 3. Firebase y reglas de seguridad (`lib/online/`, `firebase/`) | Hecho; reglas de transición publicadas |
 | 4. Pantallas (`lib/ui/`, `lib/app.dart`) | Hecho y probado: Normal en celular Android contra Firebase real; Normal y Competencia (3 ventanas) en web contra emuladores |
-| 5. GitHub Actions: generar la APK y publicar la web | En curso: flujo `.github/workflows/publicar.yml` escrito; falta subir el repositorio |
+| 5. GitHub Actions: generar la APK y publicar la web | En curso: repositorio creado y flujo `.github/workflows/publicar.yml` |
 
 ## Paso 5 (2026-12-07)
 
@@ -22,10 +22,12 @@
   firmada (número de compilación = número de ejecución) y publica la web en GitHub Pages con
   `letras.apk` al lado. `WEB_URL` y `--base-href` salen del nombre del repositorio.
 - Licencia de Tinos agregada; corregido el año de Arimo (2020, según la fuente).
-- git inicializado (rama `main`, todo agregado) pero **sin commit**: falta configurar
-  nombre y correo de git en este equipo.
-- Faltan, de Boris: crear el repositorio en GitHub, cargar los 2 secretos, activar
-  Pages con "GitHub Actions", y permitir `capiboro.github.io` en la clave web de Firebase.
+- Repositorio: https://github.com/capiboro/letras-flutter (público). Secretos de firma
+  cargados y Pages activado con "GitHub Actions" (hecho con `gh`, sesión de capiboro).
+- Web: https://capiboro.github.io/letras-flutter/ · APK: https://capiboro.github.io/letras-flutter/letras.apk
+- Falta: permitir `capiboro.github.io` en la clave web de Firebase (Google Cloud > Credenciales).
+- Revisión de seguridad pendiente: validar formato y tamaño en `analytics/` y `feedback/`
+  (hoy aceptan cualquier dato); `sessions/` queda abierta hasta retirar el HTML.
 - La APK firmada con la clave nueva no se instala encima de la de prueba: desinstalar una vez.
 
 ## Lo próximo
