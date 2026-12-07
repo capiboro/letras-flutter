@@ -5,13 +5,28 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutter/services.dart' show rootBundle;
+
+import '../game/game.dart';
 import '../online/backend.dart';
+import '../online/host_session.dart';
 
 /// Lo que comparten todas las pantallas: el servidor y lo que se recuerda en
 /// el dispositivo (último nombre usado, partida en curso del líder).
 class AppServices {
-  AppServices({required this.backend, required this.prefs, Random? random})
-      : random = random ?? Random.secure();
+  AppServices({required this.backend, required this.prefs, Random? random, DictionaryLoader? dictionary})
+      : random = random ?? Random.secure(),
+        dictionary = dictionary ?? loadAssetDictionary;
+
+  /// Diccionario del modo Escrito (en las pruebas se reemplaza).
+  final DictionaryLoader dictionary;
+
+  /// Carga `assets/dictionary/es.txt` (~5 MB). En la web se descarga recién
+  /// aquí, solo en el celular del líder y solo en el modo Escrito.
+  static Future<bool Function(String)> loadAssetDictionary() async {
+    final list = WordList(await rootBundle.loadString('assets/dictionary/es.txt'));
+    return list.contains;
+  }
 
   final GameBackend backend;
   final SharedPreferences prefs;

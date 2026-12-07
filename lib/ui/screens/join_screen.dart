@@ -9,6 +9,7 @@ import '../services.dart';
 import '../theme.dart';
 import 'end_screen.dart';
 import 'game_screen.dart';
+import 'writing_screen.dart';
 import 'leader_screens.dart';
 
 String joinFailureText(JoinFailure f) => switch (f) {
@@ -143,17 +144,44 @@ class GuestRoot extends StatefulWidget {
 class _GuestRootState extends State<GuestRoot> {
   GuestSession get session => widget.session;
 
+  bool _portrait = false;
+
   @override
   void initState() {
     super.initState();
     session.leaderLeft.addListener(_onLeaderLeft);
+    session.state.addListener(_syncOrientation);
+    session.status.addListener(_syncOrientation);
+    // La orientación redibuja LandscapeGuard, que está más arriba: no se puede
+    // cambiar mientras se construye esta pantalla.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncOrientation();
+    });
   }
 
   @override
   void dispose() {
     session.leaderLeft.removeListener(_onLeaderLeft);
+    session.state.removeListener(_syncOrientation);
+    session.status.removeListener(_syncOrientation);
+    if (_portrait) scheduleMicrotask(() => AppOrientation.usePortrait(false));
     unawaited(session.leave());
     super.dispose();
+  }
+
+  /// En el modo Escrito el jugador escribe con el celular vertical (desde la
+  /// sala de espera, para no girarlo justo al empezar). El resumen final se ve
+  /// horizontal, como en los otros modos.
+  bool get _wantsPortrait => _writingPlayer && session.state.value.phase != Phase.ended;
+
+  bool get _writingPlayer =>
+      session.state.value.mode == GameMode.writing && session.status.value != JoinStatus.watching;
+
+  void _syncOrientation() {
+    final want = _wantsPortrait;
+    if (want == _portrait) return;
+    _portrait = want;
+    unawaited(AppOrientation.usePortrait(want));
   }
 
   void _onLeaderLeft() {
@@ -168,6 +196,7 @@ class _GuestRootState extends State<GuestRoot> {
         builder: (context, state, _) => switch (state.phase) {
           Phase.setup => LobbyScreen(session: session),
           Phase.ended => EndScreen(guest: session),
+          _ when _writingPlayer => WritingGuestScreen(session: session),
           _ => GameScreen(guest: session),
         },
       );
@@ -209,7 +238,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   style: txt(10, color: Palette.white(.25), spacing: 3)),
               Text(session.code,
                   style: txt(vw(context, 36, 7, 66), color: Palette.gold, bold: true, spacing: 8)),
-              Text('👑 ${state.leaderName} · ${state.mode == GameMode.competition ? 'Competencia' : 'Normal'}',
+              Text('👑 ${state.leaderName} · ${modeLabel(state.mode)}',
                   style: txt(11, color: Palette.white(.35))),
               const SizedBox(height: 8),
               Text(

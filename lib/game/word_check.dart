@@ -174,3 +174,22 @@ WordVerdict checkAnswer(
   }
   return const WordVerdict.ok();
 }
+
+/// Resumen corto de lo que pide la mano, para recordárselo al jugador:
+/// por ejemplo `['Con T', 'Sin M', 'Empieza con T']`.
+List<String> ruleSummary(List<GameCard> hand) {
+  bool has(Effect e) => hand.any((c) => c is EffectCard && c.effect == e);
+  final letters = hand.whereType<LetterCard>();
+  if (letters.length < 2) return const [];
+  String letterOf(LetterColor color) => letters.firstWhere((c) => c.color == color).letter;
+  final reverse = has(Effect.reverse);
+  final required = letterOf(reverse ? LetterColor.red : LetterColor.blue);
+  final forbidden = letterOf(reverse ? LetterColor.blue : LetterColor.red);
+  return [
+    if (has(Effect.wild)) '$required opcional' else 'Con $required',
+    'Sin $forbidden',
+    if (has(Effect.start)) 'Empieza con $required',
+    if (has(Effect.end)) 'Termina en $required',
+    if (has(Effect.doubleWord)) '2 palabras',
+  ];
+}

@@ -97,7 +97,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     child: switch (_step) {
                       1 => _playersStep(state),
-                      2 => _timesStep(state.config),
+                      2 => _timesStep(state),
                       _ => _effectsStep(state),
                     },
                   ),
@@ -123,7 +123,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
   // ── Paso 1: jugadores ──
 
   Widget _playersStep(GameState state) {
-    final competition = state.mode == GameMode.competition;
+    final remote = state.mode.playersJoinRemotely;
     final link = AppServices.joinLink(session.code);
     final enough = state.players.length >= GameState.minPlayers;
     return Column(
@@ -182,7 +182,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
           const SizedBox(height: 5),
         ],
         Text(
-          competition
+          remote
               ? switch (state.players.length) {
                   0 => 'Los jugadores se unirán con su dispositivo · se necesitan al menos ${GameState.minPlayers}',
                   final n when n < GameState.minPlayers =>
@@ -194,7 +194,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
           textAlign: TextAlign.center,
           style: txt(10, color: Palette.white(.3)),
         ),
-        if (!competition) ...[
+        if (!remote) ...[
           const SizedBox(height: 6),
           Row(children: [
             Expanded(
@@ -227,9 +227,12 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   // ── Paso 2: dificultad, tiempos y tipografía ──
 
-  Widget _timesStep(GameConfig cfg) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+  Widget _timesStep(GameState state) {
+    final cfg = state.config;
+    final writing = state.mode == GameMode.writing;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
           _header('DIFICULTAD'),
           Row(children: [
             for (final d in Difficulty.values) ...[
@@ -244,17 +247,49 @@ class _ConfigScreenState extends State<ConfigScreen> {
             ],
           ]),
           const SizedBox(height: 10),
-          _timesAndFont(cfg),
-        ],
-      );
+          if (writing) ...[
+            _header('PUNTAJE'),
+            Row(children: [
+              for (final s in WritingScoring.values) ...[
+                if (s != WritingScoring.values.first) const SizedBox(width: 8),
+                Expanded(
+                  child: _ScoringOption(
+                    scoring: s,
+                    selected: cfg.scoring == s,
+                    onTap: () => _setConfig((c) => c.copyWith(scoring: s)),
+                  ),
+                ),
+              ],
+            ]),
+            const SizedBox(height: 10),
+          ],
+          _timesAndFont(cfg, writing: writing),
+      ],
+    );
+  }
 
-  Widget _timesAndFont(GameConfig cfg) => Row(
+  Widget _timesAndFont(GameConfig cfg, {required bool writing}) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (writing) ...[
+                  _label('TIEMPO PARA ESCRIBIR'),
+                  _slider(
+                    value: cfg.writeTime,
+                    min: GameConfig.minWriteTime,
+                    max: GameConfig.maxWriteTime,
+                    color: Palette.gold,
+                    onChanged: (v) => _setConfig((c) => c.copyWith(writeTime: v)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text('Con Bomba 💣: ${cfg.writeTimeBomb} s',
+                        style: txt(9, color: Palette.danger.withValues(alpha: .7))),
+                  ),
+                ] else ...[
                 _label('TIEMPO POR JUGADOR'),
                 _slider(
                   value: cfg.timeMax,
@@ -278,6 +313,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 if (_bombNote)
                   Text('* No puede superar el tiempo máximo',
                       style: txt(9, color: Palette.danger.withValues(alpha: .6))),
+                ],
                 const SizedBox(height: 8),
                 _label('LÍMITE DE RONDAS'),
                 Container(
@@ -527,6 +563,45 @@ class _DifficultyOption extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(info.description, style: txt(8, color: Palette.white(.4))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+({String label, String description}) _scoringInfo(WritingScoring s) => switch (s) {
+      WritingScoring.allCorrect => (label: 'TODOS', description: 'Suman todas las correctas · +1 a la primera'),
+      WritingScoring.firstOnly => (label: 'EL PRIMERO', description: 'Solo suma la primera correcta'),
+      WritingScoring.speed => (label: 'RAPIDEZ', description: 'Suman todas · +2 a la 1.ª y +1 a la 2.ª'),
+    };
+
+class _ScoringOption extends StatelessWidget {
+  const _ScoringOption({required this.scoring, required this.selected, required this.onTap});
+
+  final WritingScoring scoring;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final info = _scoringInfo(scoring);
+    return Material(
+      color: selected ? Palette.sky.withValues(alpha: .08) : Palette.white(.03),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(11),
+        side: BorderSide(color: selected ? Palette.sky : Palette.white(.1)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Column(children: [
+            Text(info.label,
+                style: txt(10, color: selected ? Palette.sky : Palette.white(.6), bold: true, spacing: 1)),
+            const SizedBox(height: 2),
+            Text(info.description, textAlign: TextAlign.center, style: txt(8, color: Palette.white(.4))),
           ]),
         ),
       ),

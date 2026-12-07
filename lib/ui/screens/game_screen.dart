@@ -12,6 +12,7 @@ import '../sfx.dart';
 import '../theme.dart';
 import 'leader_screens.dart';
 import 'rules_screen.dart';
+import 'writing_screen.dart' show RoundResultsView;
 
 /// Pantalla de juego. Con [host] es la vista del líder (con controles); con
 /// [guest], la de un jugador o espectador.
@@ -77,6 +78,7 @@ class _GameScreenState extends State<GameScreen> {
       _buzzLost = false;
     }
     if (_turnStarted(prev, next)) _announceTurn(next.currentPlayer!);
+    if (next.phase == Phase.writing && prev.phase != Phase.writing) _announce('¡A ESCRIBIR!');
   }
 
   /// ¿Empezó el turno de alguien? (Normal: cada jugador; Competencia: quien buzzeó.)
@@ -91,8 +93,9 @@ class _GameScreenState extends State<GameScreen> {
     };
   }
 
-  void _announceTurn(Player p) {
-    final text = p.id == guest?.myId ? '¡TU TURNO!' : p.name.toUpperCase();
+  void _announceTurn(Player p) => _announce(p.id == guest?.myId ? '¡TU TURNO!' : p.name.toUpperCase());
+
+  void _announce(String text) {
     _turnBannerTimer?.cancel();
     setState(() => _turnBanner = _FloatItem(++_floatId, text, true));
     _turnBannerTimer = Timer(_TurnBanner.duration, () {
@@ -125,6 +128,8 @@ class _GameScreenState extends State<GameScreen> {
         switch (s.phase) {
           case Phase.faceDown:
             host!.reveal();
+          case Phase.writing:
+            unawaited(host!.closeWritingNow());
           case Phase.waitingToDraw when s.hasMoreRounds:
             host!.draw();
           case Phase.waitingToDraw:
@@ -315,6 +320,7 @@ class _GameScreenState extends State<GameScreen> {
       Phase.buzzerOpen => (_Bar.duel, 'Buzzea primero...'),
       Phase.buzzed when current?.id == guest?.myId => (_Bar.myTurn, '¡Respondes tú!'),
       Phase.buzzed => (_Bar.duel, '${current?.name ?? ''} buzzeó'),
+      Phase.writing => (_Bar.active, '✍ A escribir'),
       Phase.waitingToDraw when s.round > 0 => (
           _Bar.done,
           switch (s.lastOutcome) {
@@ -331,12 +337,27 @@ class _GameScreenState extends State<GameScreen> {
   // Zona 3: mesa.
   Widget _table(GameState s) {
     final revealed = s.phase != Phase.faceDown && s.hand.isNotEmpty;
-    return CardTable(
+    final table = CardTable(
       cards: revealed ? s.hand : const [],
       faceDownCount: s.phase == Phase.faceDown ? s.hand.length : 0,
       font: s.config.font,
       message: isLeader ? 'Presiona INICIAR para comenzar' : 'Esperando al líder...',
       overlay: isLeader && s.phase == Phase.duel ? _duelOverlay(s) : null,
+    );
+    // Modo Escrito: al cerrar la ronda, los resultados junto a las cartas.
+    if (s.phase != Phase.waitingToDraw || s.roundResults.isEmpty) return table;
+    return LayoutBuilder(
+      builder: (context, c) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(child: table),
+        Container(
+          width: (c.maxWidth * .5).clamp(220.0, 420.0),
+          color: Palette.black(.25),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(10),
+            child: RoundResultsView(state: s, myId: guest?.myId),
+          ),
+        ),
+      ]),
     );
   }
 
@@ -392,9 +413,9 @@ class _GameScreenState extends State<GameScreen> {
           children: [
             _section(
               padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
-              child: _TimerView(state: s, now: _now, ticking: isLeader, label: _timerLabel(s)),
+              child: TimerView(state: s, now: _now, ticking: isLeader, label: _timerLabel(s)),
             ),
-            if (isLeader)
+            if (isLeader && s.mode != GameMode.writing)
               _section(
                 child: Row(children: [
                   Expanded(child: _actButton('✓', Palette.okButton, canJudge ? () => _judge(true) : null)),
@@ -430,6 +451,7 @@ class _GameScreenState extends State<GameScreen> {
         Phase.playerTurn || Phase.buzzed => s.currentPlayer?.name ?? '—',
         Phase.buzzerOpen => 'Buzzea primero',
         Phase.duel => 'Duelo',
+        Phase.writing => '${s.answered.length}/${s.players.length} respondieron',
         _ => '—',
       };
 
@@ -458,6 +480,7 @@ class _GameScreenState extends State<GameScreen> {
   Widget? _stateButton(GameState s) {
     final (icon, label, color) = switch (s.phase) {
       Phase.faceDown => ('👁', 'REVELAR', Palette.revealBlue),
+      Phase.writing => ('⏹', 'CERRAR RONDA', Palette.sky),
       Phase.waitingToDraw when !s.hasMoreRounds => ('🏁', 'RESULTADO', Palette.danger),
       Phase.waitingToDraw when s.round == 0 => ('🎮', 'INICIAR', Palette.gold),
       Phase.waitingToDraw => ('▶', 'ROBAR', Palette.green),
@@ -532,6 +555,11 @@ class _GameScreenState extends State<GameScreen> {
                                   : Palette.white(.3)),
                 ),
               ),
+              if (s.phase == Phase.writing && s.answered.contains(p.id))
+                Padding(
+                  padding: const EdgeInsets.only(right: 5),
+                  child: Text('✍✓', style: txt(10, bold: true, color: Palette.mint)),
+                ),
               Text('${s.scoreOf(p.id)}', style: txt(vw(context, 11, 1.4, 14), bold: true, color: Palette.gold)),
               if (isLeader) ...[
                 const SizedBox(width: 4),
@@ -623,8 +651,8 @@ class _GameScreenState extends State<GameScreen> {
 
 /// Reloj circular. Calcula el tiempo con la hora del servidor, así se ve
 /// igual en todos los celulares. En el del líder además suena cada segundo.
-class _TimerView extends StatefulWidget {
-  const _TimerView({required this.state, required this.now, required this.ticking, required this.label});
+class TimerView extends StatefulWidget {
+  const TimerView({super.key, required this.state, required this.now, required this.ticking, required this.label});
 
   final GameState state;
   final int Function() now;
@@ -632,10 +660,10 @@ class _TimerView extends StatefulWidget {
   final String label;
 
   @override
-  State<_TimerView> createState() => _TimerViewState();
+  State<TimerView> createState() => TimerViewState();
 }
 
-class _TimerViewState extends State<_TimerView> {
+class TimerViewState extends State<TimerView> {
   Timer? _timer;
   int? _lastWhole;
 
@@ -646,9 +674,9 @@ class _TimerViewState extends State<_TimerView> {
   }
 
   @override
-  void didUpdateWidget(covariant _TimerView old) {
-    super.didUpdateWidget(old);
-    if (old.state.timerStartedAt != widget.state.timerStartedAt) {
+  void didUpdateWidget(covariant TimerView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.timerStartedAt != widget.state.timerStartedAt) {
       _lastWhole = null;
       _sync();
     }

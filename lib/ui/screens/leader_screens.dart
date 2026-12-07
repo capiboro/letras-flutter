@@ -89,7 +89,11 @@ class _ModeScreenState extends State<ModeScreen> {
     final services = Services.of(context);
     try {
       final session = await HostSession.create(
-          backend: services.backend, mode: mode, leaderName: widget.leaderName, random: services.random);
+          backend: services.backend,
+          mode: mode,
+          leaderName: widget.leaderName,
+          random: services.random,
+          dictionary: services.dictionary);
       services.leaderCode = session.code;
       if (!mounted) return;
       await Navigator.pushAndRemoveUntil(
@@ -114,7 +118,7 @@ class _ModeScreenState extends State<ModeScreen> {
             Text('SELECCIONA EL MODO', style: txt(10, color: Palette.white(.25), spacing: 3)),
             const SizedBox(height: 18),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
+              constraints: const BoxConstraints(maxWidth: 680),
               child: IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -136,6 +140,16 @@ class _ModeScreenState extends State<ModeScreen> {
                         description: 'El primero en buzzear responde y gana el turno',
                         color: Palette.green,
                         onTap: () => _create(GameMode.competition),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: ChoiceCard(
+                        icon: '✍',
+                        title: 'Escrito',
+                        description: 'Todos escriben su palabra; la app la revisa sola',
+                        color: Palette.sky,
+                        onTap: () => _create(GameMode.writing),
                       ),
                     ),
                   ],

@@ -120,6 +120,13 @@ void main() {
     expect(const WordVerdict.ok().message, 'Correcta');
   });
 
+  test('resumen de la regla para el jugador', () {
+    expect(ruleSummary(hand('T', 'M')), ['Con T', 'Sin M']);
+    expect(ruleSummary(hand('T', 'M', [Effect.reverse, Effect.start])), ['Con M', 'Sin T', 'Empieza con M']);
+    expect(ruleSummary(hand('T', 'M', [Effect.wild, Effect.doubleWord])), ['T opcional', 'Sin M', '2 palabras']);
+    expect(ruleSummary(hand('O', 'M', [Effect.end, Effect.bomb])), ['Con O', 'Sin M', 'Termina en O']);
+  });
+
   test('Comodín no sale con Inicia con ni Termina en', () {
     expect(Effect.wild.conflictsWith(Effect.start), isTrue);
     expect(Effect.end.conflictsWith(Effect.wild), isTrue);

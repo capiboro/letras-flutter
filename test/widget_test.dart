@@ -12,15 +12,41 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:letras/app.dart';
 import 'package:letras/game/game.dart';
 import 'package:letras/online/host_session.dart';
+import 'package:letras/ui/common.dart';
 import 'package:letras/ui/services.dart';
 import 'package:letras/ui/sfx.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'game/helpers.dart' show t0;
 import 'online/memory_backend.dart';
 
 /// Celular horizontal (como un iPhone 14 girado).
 const phone = Size(844, 390);
+
+/// El mismo celular en vertical (modo Escrito).
+const portraitPhone = Size(390, 844);
+
+/// Diccionario de prueba: acepta todo.
+Future<bool Function(String)> anyWord() async => (String _) => true;
+
+/// Una respuesta correcta para la mano (con un diccionario que acepta todo).
+String correctAnswer(List<GameCard> hand) {
+  const words = ['CASA', 'PERRO', 'TOMATE', 'LIMON', 'QUESO', 'BUZON', 'JIRAFA', 'KIWI', 'HIELO', 'VIDA',
+      'GATO', 'FOCA', 'YATE', 'ZORRO', 'NUBE', 'DEDO', 'SAL', 'MAR', 'UVA', 'OSO', 'XILOFONO', 'WAFLE'];
+  bool ok(String t) => checkAnswer(t, hand, inDictionary: (_) => true).ok;
+  for (final w in words) {
+    if (ok(w)) return w;
+  }
+  for (final a in words) {
+    for (final b in words) {
+      if (ok('$a $b')) return '$a $b';
+    }
+  }
+  final letters = hand.whereType<LetterCard>();
+  final blue = letters.firstWhere((c) => c.color == LetterColor.blue).letter;
+  return '$blue$blue$blue';
+}
 
 Future<void> loadFonts() async {
   for (final family in ['Gelasio', 'Arimo', 'Cousine', 'Tinos']) {
@@ -36,7 +62,10 @@ Future<void> loadFonts() async {
 Future<AppServices> services(MemoryServer server, String uid) async {
   SharedPreferences.setMockInitialValues({});
   return AppServices(
-      backend: server.client(uid), prefs: await SharedPreferences.getInstance(), random: Random(7));
+      backend: server.client(uid),
+      prefs: await SharedPreferences.getInstance(),
+      random: Random(7),
+      dictionary: anyWord);
 }
 
 void usePhone(WidgetTester tester, [Size size = phone]) {
@@ -193,5 +222,122 @@ void main() {
     expect(find.text(aviso), findsNothing);
     final saved = GameState.fromJson(server.raw(server.codes.single)!['state'] as Map);
     expect(saved.players.map((p) => p.name), ['Ana', 'Beto']);
+  });
+
+  testWidgets('modo Escrito: el jugador escribe en vertical y ve el resultado', (tester) async {
+    usePhone(tester);
+    final server = MemoryServer();
+    final host = await HostSession.create(
+      backend: server.client('lider'),
+      mode: GameMode.writing,
+      leaderName: 'Boris',
+      config: GameConfig(difficulty: Difficulty.hard),
+      random: Random(3),
+      dictionary: anyWord,
+    );
+
+    await tester.pumpWidget(LetrasApp(services: await services(server, 'ana')));
+    await settle(tester);
+    await tapText(tester, 'Jugador');
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Ana');
+    await tester.enterText(fields.at(1), host.code);
+    await settle(tester);
+    await tapText(tester, 'ENTRAR');
+    expect(AppOrientation.portraitAllowed.value, isTrue, reason: 'el jugador del modo Escrito va en vertical');
+
+    // El celular gira.
+    usePhone(tester, portraitPhone);
+    await settle(tester);
+    expect(find.text('Gira tu celular'), findsNothing);
+    await server.client('beto').requestJoin(host.code, 'Beto');
+    await server.client('caro').requestJoin(host.code, 'Caro');
+    await settle(tester);
+    await snap('14_escrito_sala');
+
+    for (final step in [host.start, host.draw, host.reveal]) {
+      step();
+      await settle(tester);
+    }
+    final s = host.state.value;
+    expect(s.phase, Phase.writing);
+    expect(find.text('ENVIAR'), findsOneWidget);
+    // Caro responde primero (mal).
+    server.now = () => t0 + 3000;
+    await server.client('caro').submitAnswer(host.code, s.round, 'XXXX');
+    await settle(tester);
+    expect(find.text('Respondieron 1 de 3'), findsOneWidget);
+    await snap('15_escrito_escribir');
+
+    final answer = correctAnswer(s.hand);
+    server.now = () => t0 + 6000;
+    await tester.enterText(find.byType(TextField), answer.toLowerCase());
+    await tapText(tester, 'ENVIAR');
+    expect(find.text('ENVIADA ✓'), findsOneWidget);
+    expect(find.text(answer), findsOneWidget);
+    await snap('16_escrito_enviada');
+
+    // Beto responde y se cierra la ronda.
+    server.now = () => t0 + 8000;
+    await server.client('beto').submitAnswer(host.code, s.round, answer);
+    await settle(tester);
+    final end = host.state.value;
+    expect(end.phase, Phase.waitingToDraw);
+    expect(end.roundResults.map((r) => (r.playerId, r.verdict.ok)), [('caro', false), ('ana', true), ('beto', true)]);
+    expect(find.text('RESULTADOS · RONDA 1'), findsOneWidget);
+    await snap('17_escrito_resultado_jugador');
+
+    await tester.pumpWidget(const SizedBox());
+    unawaited(host.dispose());
+    await settle(tester);
+    expect(AppOrientation.portraitAllowed.value, isFalse, reason: 'al salir vuelve a horizontal');
+  });
+
+  testWidgets('modo Escrito: el líder configura, ve quién respondió y los resultados', (tester) async {
+    usePhone(tester);
+    final server = MemoryServer();
+    await tester.pumpWidget(LetrasApp(services: await services(server, 'lider')));
+    await settle(tester);
+    await tapText(tester, 'Líder');
+    await tester.enterText(find.byType(TextField), 'Boris');
+    await settle(tester);
+    await tapText(tester, 'CONTINUAR →');
+    await tapText(tester, 'Escrito');
+
+    final code = server.codes.single;
+    for (final (uid, name) in [('ana', 'Ana'), ('beto', 'Beto'), ('caro', 'Caro')]) {
+      await server.client(uid).requestJoin(code, name);
+    }
+    await settle(tester);
+    expect(find.text('3 conectados · se unen con su dispositivo'), findsOneWidget);
+    await tapText(tester, 'SIGUIENTE →');
+    expect(find.text('TIEMPO PARA ESCRIBIR'), findsOneWidget);
+    await tapText(tester, 'RAPIDEZ');
+    await snap('18_escrito_config');
+    await tapText(tester, 'SIGUIENTE →');
+    await tapText(tester, 'JUGAR →');
+    await tapText(tester, 'INICIAR');
+    await tapText(tester, 'REVELAR');
+
+    final round = GameState.fromJson(server.raw(code)!['state'] as Map);
+    expect(round.phase, Phase.writing);
+    expect(round.config.scoring, WritingScoring.speed);
+    server.now = () => t0 + 4000;
+    await server.client('beto').submitAnswer(code, round.round, correctAnswer(round.hand));
+    await tester.pump(const Duration(seconds: 2)); // se va el anuncio "¡A ESCRIBIR!"
+    expect(find.text('CERRAR RONDA'), findsOneWidget);
+    expect(find.text('✍✓'), findsOneWidget);
+    await snap('19_escrito_lider_escribiendo');
+
+    server.now = () => t0 + 9000;
+    await server.client('ana').submitAnswer(code, round.round, 'gato perro');
+    await settle(tester);
+    await tapText(tester, 'CERRAR RONDA'); // Caro no respondió
+    expect(find.text('RESULTADOS · RONDA 1'), findsOneWidget);
+    expect(find.text('ROBAR'), findsOneWidget);
+    await snap('20_escrito_lider_resultados');
+
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
   });
 }

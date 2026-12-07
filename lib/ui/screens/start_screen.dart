@@ -56,7 +56,8 @@ class _StartScreenState extends State<StartScreen> with RouteAware {
       return;
     }
     try {
-      final session = await HostSession.resume(backend: services.backend, code: code, random: services.random);
+      final session = await HostSession.resume(
+          backend: services.backend, code: code, random: services.random, dictionary: services.dictionary);
       if (session == null) {
         services.leaderCode = null;
       } else if (mounted) {

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../game/game.dart';
 import 'theme.dart';
 
 /// Fondo oscuro de todas las pantallas, con margen para el notch.
@@ -126,6 +127,8 @@ class LetrasField extends StatelessWidget {
     this.onChanged,
     this.autofocus = false,
     this.maxLines = 1,
+    this.caps = false,
+    this.enabled = true,
   });
 
   final TextEditingController controller;
@@ -141,6 +144,11 @@ class LetrasField extends StatelessWidget {
   final bool autofocus;
   final int maxLines;
 
+  /// Teclado en mayúsculas (sin cambiar el texto, para no molestar al
+  /// autocorrector).
+  final bool caps;
+  final bool enabled;
+
   @override
   Widget build(BuildContext context) {
     final border = OutlineInputBorder(
@@ -150,9 +158,10 @@ class LetrasField extends StatelessWidget {
     return TextField(
       controller: controller,
       autofocus: autofocus,
+      enabled: enabled,
       maxLines: maxLines,
       textAlign: center || code ? TextAlign.center : TextAlign.start,
-      textCapitalization: code ? TextCapitalization.characters : TextCapitalization.sentences,
+      textCapitalization: code || caps ? TextCapitalization.characters : TextCapitalization.sentences,
       inputFormatters: [
         if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
         if (code) _UpperCase(),
@@ -278,6 +287,12 @@ class Avatar extends StatelessWidget {
 }
 
 /// Opción de un cuadro de diálogo.
+String modeLabel(GameMode mode) => switch (mode) {
+      GameMode.normal => 'Normal',
+      GameMode.competition => 'Competencia',
+      GameMode.writing => 'Escrito',
+    };
+
 class DialogOption {
   const DialogOption(this.label, {this.primary = false, required this.value});
   final String label;
@@ -339,13 +354,31 @@ void showMessage(BuildContext context, String message) {
 }
 
 /// En web, si el celular está vertical, pide girarlo (el juego es horizontal).
+/// Orientación de la pantalla. El juego es horizontal, salvo el jugador del
+/// modo Escrito, que escribe con el celular vertical.
+abstract final class AppOrientation {
+  static final portraitAllowed = ValueNotifier(false);
+
+  static Future<void> usePortrait(bool portrait) async {
+    portraitAllowed.value = portrait;
+    await SystemChrome.setPreferredOrientations(portrait
+        ? [DeviceOrientation.portraitUp]
+        : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+  }
+}
+
 class LandscapeGuard extends StatelessWidget {
   const LandscapeGuard({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: AppOrientation.portraitAllowed,
+        builder: (context, portraitAllowed, _) => portraitAllowed ? child : _guard(context),
+      );
+
+  Widget _guard(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final portraitPhone = size.height > size.width && size.width < 600;
     if (!portraitPhone) return child;
