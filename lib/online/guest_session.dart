@@ -1,0 +1,110 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../game/game.dart';
+import 'backend.dart';
+
+enum JoinFailure { invalidCode, notFound, alreadyEnded }
+
+class JoinException implements Exception {
+  JoinException(this.reason);
+  final JoinFailure reason;
+
+  @override
+  String toString() => 'JoinException(${reason.name})';
+}
+
+enum JoinStatus {
+  /// Espectador: solo mira.
+  watching,
+
+  /// Esperando que el celular del líder lo agregue.
+  pending,
+  joined,
+  rejected,
+}
+
+/// La partida vista desde el celular de un jugador o espectador. Solo lee el
+/// estado; lo único que escribe es su pedido para unirse y el buzzer.
+class GuestSession {
+  GuestSession._(this.backend, this.code, GameRecord first, {required bool asPlayer})
+      : state = ValueNotifier(first.state),
+        status = ValueNotifier(asPlayer ? JoinStatus.pending : JoinStatus.watching);
+
+  final GameBackend backend;
+  final String code;
+  final ValueNotifier<GameState> state;
+  final ValueNotifier<JoinStatus> status;
+
+  /// Motivo del rechazo ([RuleViolation.name]), si [status] es rejected.
+  final ValueNotifier<String?> rejection = ValueNotifier(null);
+
+  /// Pasa a `true` cuando el líder cierra la partida.
+  final ValueNotifier<bool> leaderLeft = ValueNotifier(false);
+
+  StreamSubscription<GameRecord?>? _sub;
+
+  String get myId => backend.userId;
+
+  /// Entra a una partida. Con [name] se une como jugador; sin él, como
+  /// espectador.
+  static Future<GuestSession> join({
+    required GameBackend backend,
+    required String code,
+    String? name,
+  }) async {
+    final clean = GameCodes.normalize(code);
+    if (!GameCodes.isValid(clean)) throw JoinException(JoinFailure.invalidCode);
+    final record = await backend.fetch(clean);
+    if (record == null) throw JoinException(JoinFailure.notFound);
+    if (record.state.phase == Phase.ended) throw JoinException(JoinFailure.alreadyEnded);
+
+    final session = GuestSession._(backend, clean, record, asPlayer: name != null);
+    if (name != null && record.state.playerById(backend.userId) == null) {
+      await backend.requestJoin(clean, name);
+    }
+    session._update(record);
+    session._sub = backend.watch(clean).listen(session._update);
+    return session;
+  }
+
+  /// Volver a pedir entrar con otro nombre, después de un rechazo.
+  Future<void> retryJoin(String name) async {
+    rejection.value = null;
+    status.value = JoinStatus.pending;
+    await backend.requestJoin(code, name);
+  }
+
+  bool get canBuzz =>
+      status.value == JoinStatus.joined && state.value.phase == Phase.buzzerOpen;
+
+  /// Presiona el buzzer. `true` si fue el primero.
+  Future<bool> buzz() async {
+    if (!canBuzz) return false;
+    return backend.buzz(code, state.value.round);
+  }
+
+  /// Segundos que le quedan al reloj, según la hora del servidor.
+  double? secondsLeft() => state.value.secondsLeft(backend.now());
+
+  Future<void> leave() async {
+    await _sub?.cancel();
+    _sub = null;
+  }
+
+  void _update(GameRecord? record) {
+    if (record == null) {
+      leaderLeft.value = true;
+      return;
+    }
+    state.value = record.state;
+    if (status.value == JoinStatus.watching) return;
+    if (record.state.playerById(myId) != null) {
+      status.value = JoinStatus.joined;
+    } else if (record.joins[myId]?.error case final error?) {
+      rejection.value = error;
+      status.value = JoinStatus.rejected;
+    }
+  }
+}

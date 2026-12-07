@@ -1,0 +1,155 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:letras/game/game.dart';
+import 'package:letras/online/backend.dart';
+
+import '../game/helpers.dart' show t0;
+
+/// Servidor simulado, compartido por varios "celulares" ([client]).
+/// Aplica las mismas restricciones que las reglas de Firebase y entrega los
+/// cambios de forma asíncrona, como la red.
+class MemoryServer {
+  int Function() now = () => t0;
+  bool failWrites = false;
+
+  final _games = <String, Map<String, dynamic>>{};
+  final feedback = <Map<String, String>>[];
+  final analytics = <Map<String, dynamic>>[];
+  final _watchers = <String, Set<StreamController<GameRecord?>>>{};
+
+  MemoryBackend client(String uid) => MemoryBackend(this, uid);
+
+  Map<String, dynamic>? raw(String code) => _games[code];
+
+  Iterable<String> get codes => _games.keys;
+
+  GameRecord? record(String code) {
+    final g = _games[code];
+    // Pasa por JSON, igual que al guardar en Firebase.
+    return g == null ? null : GameRecord.fromJson(jsonDecode(jsonEncode(g)) as Map);
+  }
+
+  void _changed(String code) {
+    final snapshot = record(code);
+    for (final c in [...?_watchers[code]]) {
+      scheduleMicrotask(() {
+        if (!c.isClosed) c.add(snapshot);
+      });
+    }
+  }
+
+  Never _denied() => throw StateError('permission_denied');
+
+  void _checkWritable() {
+    if (failWrites) throw StateError('sin conexión');
+  }
+}
+
+class MemoryBackend implements GameBackend {
+  MemoryBackend(this.server, this.userId);
+
+  final MemoryServer server;
+
+  @override
+  final String userId;
+
+  @override
+  int now() => server.now();
+
+  Map<String, dynamic> _game(String code) => server._games[code] ?? server._denied();
+
+  @override
+  Future<bool> createGame(String code, GameState state) async {
+    server._checkWritable();
+    if (server._games.containsKey(code)) return false;
+    server._games[code] = {'leader': userId, 'createdAt': now(), 'state': state.toJson()};
+    server._changed(code);
+    return true;
+  }
+
+  @override
+  Future<void> saveState(String code, GameState state) async {
+    server._checkWritable();
+    final g = _game(code);
+    if (g['leader'] != userId) server._denied();
+    g['state'] = state.toJson();
+    server._changed(code);
+  }
+
+  @override
+  Future<GameRecord?> fetch(String code) async => server.record(code);
+
+  @override
+  Stream<GameRecord?> watch(String code) {
+    late final StreamController<GameRecord?> c;
+    c = StreamController<GameRecord?>(
+      onListen: () {
+        server._watchers.putIfAbsent(code, () => {}).add(c);
+        final first = server.record(code);
+        scheduleMicrotask(() {
+          if (!c.isClosed) c.add(first);
+        });
+      },
+      onCancel: () {
+        server._watchers[code]?.remove(c);
+        c.close();
+      },
+    );
+    return c.stream;
+  }
+
+  @override
+  Future<void> requestJoin(String code, String name) async {
+    server._checkWritable();
+    final g = _game(code);
+    if ((g['state'] as Map)['phase'] == 'ended') server._denied();
+    (g['joins'] ??= <String, dynamic>{})[userId] = {'name': name};
+    server._changed(code);
+  }
+
+  @override
+  Future<void> rejectJoin(String code, String uid, String reason) async {
+    server._checkWritable();
+    final g = _game(code);
+    if (g['leader'] != userId) server._denied();
+    ((g['joins'] as Map)[uid] as Map)['error'] = reason;
+    server._changed(code);
+  }
+
+  @override
+  Future<bool> buzz(String code, int round) async {
+    server._checkWritable();
+    final g = _game(code);
+    final state = g['state'] as Map;
+    final current = g['buzz'] as Map?;
+    final ok = state['phase'] == 'buzzerOpen' &&
+        state['round'] == round &&
+        (state['scores'] as Map).containsKey(userId) &&
+        (current == null || current['round'] != round);
+    if (!ok) return false;
+    g['buzz'] = {'uid': userId, 'round': round};
+    server._changed(code);
+    return true;
+  }
+
+  @override
+  Future<void> sendFeedback({required String name, required String text}) async {
+    server._checkWritable();
+    server.feedback.add({'name': name, 'text': text});
+  }
+
+  @override
+  Future<void> saveAnalytics(Map<String, Object?> summary) async {
+    server._checkWritable();
+    server.analytics.add(jsonDecode(jsonEncode(summary)) as Map<String, dynamic>);
+  }
+
+  @override
+  Future<void> deleteGame(String code) async {
+    server._checkWritable();
+    if (_game(code)['leader'] != userId) server._denied();
+    server._games.remove(code);
+    server._changed(code);
+  }
+}

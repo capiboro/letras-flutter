@@ -1,0 +1,78 @@
+# LETRAS en Flutter: dónde quedamos
+
+Última actualización: 2026-12-07.
+
+## Plan
+
+| Paso | Estado |
+|---|---|
+| 1. Herramientas (Flutter, Android SDK, Java) | Hecho |
+| 2. Modelo del juego con pruebas (`lib/game/`) | Hecho |
+| 3. Firebase y reglas de seguridad (`lib/online/`, `firebase/`) | Hecho; reglas de transición publicadas |
+| 4. Pantallas (`lib/ui/`, `lib/app.dart`) | Hecho y probado: Normal en celular Android contra Firebase real; Normal y Competencia (3 ventanas) en web contra emuladores |
+| 5. GitHub Actions: generar la APK y publicar la web | En curso: flujo `.github/workflows/publicar.yml` escrito; falta subir el repositorio |
+
+## Paso 5 (2026-12-07)
+
+- Repositorio **nuevo** (Boris lo decidió); `letras-juego` sigue con el HTML.
+- Clave de firma en `C:\Users\khowl\letras-firma\` (ver su `LEEME.txt`), fuera del proyecto.
+  `android/key.properties` apunta a ella; Gradle firma con ella si el archivo existe.
+  Huella SHA-256: `2A:00:FD:B7:…:41:8C`.
+- El flujo corre las pruebas en Windows (las capturas se generaron en Windows), arma la APK
+  firmada (número de compilación = número de ejecución) y publica la web en GitHub Pages con
+  `letras.apk` al lado. `WEB_URL` y `--base-href` salen del nombre del repositorio.
+- Licencia de Tinos agregada; corregido el año de Arimo (2020, según la fuente).
+- git inicializado (rama `main`, todo agregado) pero **sin commit**: falta configurar
+  nombre y correo de git en este equipo.
+- Faltan, de Boris: crear el repositorio en GitHub, cargar los 2 secretos, activar
+  Pages con "GitHub Actions", y permitir `capiboro.github.io` en la clave web de Firebase.
+- La APK firmada con la clave nueva no se instala encima de la de prueba: desinstalar una vez.
+
+## Lo próximo
+
+1. 2026-12-07: Boris probó en su Android como líder, con 2 jugadores, varias partidas
+   Normal: sin errores visibles.
+   - Pero el líder no veía los errores de guardado: `HostSession.saveError` no se mostraba
+     en pantalla, así que esa prueba confirma la creación de la partida en Firebase,
+     no cada guardado. Se agregó `SaveErrorBanner` (aviso rojo arriba) y su prueba.
+     APK nueva compilada.
+2. Prueba en este PC con la web contra los emuladores (`flutter build web --dart-define=EMULATOR=127.0.0.1`,
+   emuladores con `npx firebase emulators:start --only database,auth --project demo-letras` usando JDK 21,
+   y `python -m http.server 8080` en `build/web`). Cada jugador necesita un navegador distinto
+   (o una ventana incógnito), porque la sesión anónima se comparte por navegador.
+   - Unirse desde otro navegador: funcionó.
+   - **Error encontrado y arreglado:** en la web, el líder no podía agregar jugadores a mano.
+     El id usaba `nextInt(1 << 32)`, y en JavaScript `1 << 32` da 0. Ahora el id se arma
+     letra por letra. Los errores inesperados ya no pasan en silencio: se muestran en pantalla.
+     Boris lo confirmó en el navegador: ya agrega jugadores.
+   - Las pruebas en Chrome (`flutter test --platform chrome`) se cuelgan: falta una forma de
+     probar en la web lo que difiere de Android.
+   - La clave web real no acepta `localhost` ("No se pudo conectar"). Agregar en Google Cloud
+     las páginas permitidas (localhost y donde se publique la web) en el paso 5.
+3. Instalar la APK nueva y probar Competencia con dos dispositivos: el segundo se une
+   con el código y buzzea. Es la primera prueba real de `GuestSession` contra Firebase,
+   y de paso confirma que los guardados del líder llegan.
+
+## Pendientes y decisiones
+
+- **Agregar la R al mazo** (Boris lo confirmó). Revisarlo junto con otras mejoras.
+- Se quitó el selector de dificultad: confirmar si se quiere de vuelta.
+- Paso 5:
+  - Elegir el repositorio. Recomendado: uno nuevo, no `letras-juego`.
+  - Crear una clave de firma propia para la APK. Hoy se firma con la clave de prueba del
+    computador, y sin una clave fija los amigos no podrán instalar las actualizaciones encima.
+  - Definir `WEB_URL` (enlace para compartir desde Android).
+  - Incluir la licencia de la fuente Tinos.
+- Cuando se retire el juego HTML: publicar `firebase/database.rules.json` (las reglas finales).
+
+## Datos útiles
+
+- Flutter en `C:\src\flutter`. Flutter compila Android con el JDK 21 de `C:\src\jdk-21`
+  (`flutter config --jdk-dir`), porque la revisión de Android lo exige.
+- Comandos:
+  - Pruebas: `flutter test`
+  - Revisar el código: `flutter analyze`
+  - Reglas de Firebase: `cd firebase && npm test`
+- Si cambia el diseño, regenerar las capturas de referencia:
+  `flutter test test/widget_test.dart --update-goldens`. Se guardan en `test/goldens/`.
+- Para usar los emuladores de Firebase: `--dart-define=EMULATOR=127.0.0.1`.

@@ -1,0 +1,192 @@
+// Pruebas de las pantallas, con el servidor simulado en vez de Firebase.
+//
+// Además de revisar el flujo, comparan capturas de referencia guardadas en
+// test/goldens/. Para regenerarlas después de cambiar el diseño:
+//   flutter test test/widget_test.dart --update-goldens
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:letras/app.dart';
+import 'package:letras/game/game.dart';
+import 'package:letras/online/host_session.dart';
+import 'package:letras/ui/services.dart';
+import 'package:letras/ui/sfx.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'online/memory_backend.dart';
+
+/// Celular horizontal (como un iPhone 14 girado).
+const phone = Size(844, 390);
+
+Future<void> loadFonts() async {
+  for (final family in ['Gelasio', 'Arimo', 'Cousine', 'Tinos']) {
+    final loader = FontLoader(family);
+    for (final weight in ['Regular', 'Bold']) {
+      final bytes = File('assets/fonts/$family-$weight.ttf').readAsBytesSync();
+      loader.addFont(Future.value(ByteData.view(bytes.buffer)));
+    }
+    await loader.load();
+  }
+}
+
+Future<AppServices> services(MemoryServer server, String uid) async {
+  SharedPreferences.setMockInitialValues({});
+  return AppServices(
+      backend: server.client(uid), prefs: await SharedPreferences.getInstance(), random: Random(7));
+}
+
+void usePhone(WidgetTester tester, [Size size = phone]) {
+  tester.view.physicalSize = size * 2;
+  tester.view.devicePixelRatio = 2;
+  addTearDown(tester.view.reset);
+}
+
+/// Deja pasar la red simulada y las animaciones cortas (hay animaciones que
+/// se repiten, así que no se usa pumpAndSettle).
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> tapText(WidgetTester tester, String text) async {
+  final finder = find.text(text).hitTestable();
+  expect(finder, findsWidgets, reason: 'No se ve "$text"');
+  await tester.tap(finder.first);
+  await settle(tester);
+}
+
+Future<void> snap(String name) =>
+    expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
+
+void main() {
+  setUpAll(() async {
+    Sfx.enabled = false;
+    await loadFonts();
+  });
+
+  testWidgets('el líder crea una partida Normal, juega una ronda y termina', (tester) async {
+    usePhone(tester);
+    final server = MemoryServer();
+    await tester.pumpWidget(LetrasApp(services: await services(server, 'lider')));
+    await settle(tester);
+    expect(find.text('EL JUEGO DE CARTAS'), findsOneWidget);
+    await snap('01_inicio');
+
+    await tapText(tester, 'Líder');
+    await tester.enterText(find.byType(TextField), 'Boris');
+    await settle(tester);
+    await tapText(tester, 'CONTINUAR →');
+    await snap('02_modo');
+    await tapText(tester, 'Normal');
+
+    // Paso 1: jugadores.
+    expect(find.text('CÓDIGO DE SESIÓN'), findsOneWidget);
+    for (final name in ['Ana', 'Beto', 'Caro']) {
+      await tester.enterText(find.byType(TextField), name);
+      await tapText(tester, '+');
+    }
+    expect(find.text('3 jugadores listos'), findsOneWidget);
+    await snap('03_config_jugadores');
+    await tapText(tester, 'SIGUIENTE →');
+    await snap('04_config_tiempos');
+    await tapText(tester, 'SIGUIENTE →');
+    await snap('05_config_efectos');
+    await tapText(tester, 'JUGAR →');
+
+    // Juego.
+    expect(find.text('INICIAR'), findsOneWidget);
+    await snap('06_juego_inicio');
+    await tapText(tester, 'INICIAR');
+    expect(find.text('REVELAR'), findsOneWidget);
+    await snap('07_juego_boca_abajo');
+    await tapText(tester, 'REVELAR');
+    await snap('08_juego_turno');
+    await tapText(tester, '✓');
+    await tester.pump(const Duration(seconds: 1));
+
+    final saved = GameState.fromJson(server.raw(server.codes.single)!['state'] as Map);
+    expect(saved.round, 1);
+    expect(saved.history, hasLength(1));
+
+    // Terminar desde el menú.
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await settle(tester);
+    await tapText(tester, 'Terminar juego');
+    expect(find.text('REVANCHA'), findsOneWidget);
+    await snap('09_resultados');
+  });
+
+  testWidgets('un jugador se une desde su celular y buzzea en Competencia', (tester) async {
+    usePhone(tester);
+    final server = MemoryServer();
+    final host = await HostSession.create(
+        backend: server.client('lider'), mode: GameMode.competition, leaderName: 'Boris', random: Random(1));
+
+    await tester.pumpWidget(LetrasApp(services: await services(server, 'ana')));
+    await settle(tester);
+    await tapText(tester, 'Jugador');
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Ana');
+    await tester.enterText(fields.at(1), host.code.toLowerCase());
+    await settle(tester);
+    await snap('10_unirse');
+    await tapText(tester, 'ENTRAR');
+
+    expect(host.state.value.players.map((p) => p.name), ['Ana']);
+    await snap('11_sala_espera');
+
+    // Entra un segundo jugador y el líder parte.
+    await server.client('beto').requestJoin(host.code, 'Beto');
+    await settle(tester);
+    for (final step in [host.start, host.draw, host.reveal]) {
+      step();
+      await settle(tester);
+    }
+    expect(host.state.value.phase, Phase.buzzerOpen);
+    await snap('12_buzzer');
+
+    await tapText(tester, '⚡');
+    expect(host.state.value.phase, Phase.buzzed);
+    expect(host.state.value.currentPlayer?.name, 'Ana');
+    await snap('13_buzzeo');
+
+    // Se cierra todo dentro de la prueba (el reloj simulado no corre después).
+    await tester.pumpWidget(const SizedBox());
+    unawaited(host.dispose());
+    await settle(tester);
+  });
+
+  testWidgets('el líder ve un aviso si sus cambios no se guardan', (tester) async {
+    usePhone(tester);
+    final server = MemoryServer();
+    await tester.pumpWidget(LetrasApp(services: await services(server, 'lider')));
+    await settle(tester);
+    await tapText(tester, 'Líder');
+    await tester.enterText(find.byType(TextField), 'Boris');
+    await settle(tester);
+    await tapText(tester, 'CONTINUAR →');
+    await tapText(tester, 'Normal');
+
+    const aviso = '⚠ Sin conexión: los cambios no se están guardando';
+    expect(find.text(aviso), findsNothing);
+
+    server.failWrites = true;
+    await tester.enterText(find.byType(TextField), 'Ana');
+    await tapText(tester, '+');
+    expect(find.text(aviso), findsOneWidget);
+
+    // Al volver la conexión, el siguiente guardado borra el aviso y sube el
+    // estado completo (incluida Ana).
+    server.failWrites = false;
+    await tester.enterText(find.byType(TextField), 'Beto');
+    await tapText(tester, '+');
+    expect(find.text(aviso), findsNothing);
+    final saved = GameState.fromJson(server.raw(server.codes.single)!['state'] as Map);
+    expect(saved.players.map((p) => p.name), ['Ana', 'Beto']);
+  });
+}

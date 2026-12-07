@@ -1,0 +1,139 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_database/firebase_database.dart';
+
+import '../game/game.dart';
+import 'backend.dart';
+import 'firebase_options.dart';
+
+/// [GameBackend] sobre Firebase Realtime Database.
+///
+/// Las partidas del juego nuevo van en `games/{código}`, separadas de
+/// `sessions/` (juego HTML), para que ambos convivan durante la transición.
+///
+/// ```
+/// games/{CODE}
+///   leader:    uid del líder
+///   createdAt: hora del servidor
+///   state:     GameState.toJson()        ← solo lo escribe el líder
+///   joins/{uid}: {name, error?}          ← el jugador pide entrar
+///   buzz:      {uid, round}              ← el primero en presionar
+/// ```
+class FirebaseBackend implements GameBackend {
+  FirebaseBackend._(this._db, this.userId);
+
+  static const root = 'games';
+
+  final FirebaseDatabase _db;
+  int _offset = 0;
+  StreamSubscription<DatabaseEvent>? _offsetSub;
+
+  @override
+  final String userId;
+
+  /// Conecta e inicia sesión anónima (se conserva entre aperturas de la app).
+  ///
+  /// Para pruebas: [emulatorHost] usa los emuladores locales en vez del
+  /// proyecto real, [options] apunta a un proyecto de prueba y [appName]
+  /// permite simular varios celulares (cada uno con su usuario) en un proceso.
+  static Future<FirebaseBackend> connect({
+    String? emulatorHost,
+    FirebaseOptions? options,
+    String? appName,
+  }) async {
+    final opts = options ?? DefaultFirebaseOptions.currentPlatform;
+    final existing = Firebase.apps.where((a) => a.name == (appName ?? defaultFirebaseAppName));
+    final app = existing.isNotEmpty
+        ? existing.first
+        : await Firebase.initializeApp(name: appName, options: opts);
+    final auth = FirebaseAuth.instanceFor(app: app);
+    final db = FirebaseDatabase.instanceFor(app: app, databaseURL: opts.databaseURL);
+    if (emulatorHost != null) {
+      await auth.useAuthEmulator(emulatorHost, 9099);
+      db.useDatabaseEmulator(emulatorHost, 9000);
+    }
+    final user = auth.currentUser ?? (await auth.signInAnonymously()).user!;
+    final backend = FirebaseBackend._(db, user.uid);
+    backend._offsetSub = db.ref('.info/serverTimeOffset').onValue.listen(
+        (e) => backend._offset = (e.snapshot.value as num?)?.toInt() ?? 0);
+    return backend;
+  }
+
+  DatabaseReference _game(String code) => _db.ref('$root/$code');
+
+  @override
+  int now() => DateTime.now().millisecondsSinceEpoch + _offset;
+
+  @override
+  Future<bool> createGame(String code, GameState state) async {
+    try {
+      // Las reglas rechazan la escritura si el código ya es de otro líder.
+      await _game(code).set({
+        'leader': userId,
+        'createdAt': ServerValue.timestamp,
+        'state': state.toJson(),
+      });
+      return true;
+    } on FirebaseException catch (e) {
+      if (_isPermissionDenied(e)) return false;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> saveState(String code, GameState state) =>
+      _game(code).child('state').set(state.toJson());
+
+  @override
+  Future<GameRecord?> fetch(String code) async => _parse((await _game(code).get()).value);
+
+  @override
+  Stream<GameRecord?> watch(String code) =>
+      _game(code).onValue.map((e) => _parse(e.snapshot.value));
+
+  @override
+  Future<void> requestJoin(String code, String name) =>
+      _game(code).child('joins/$userId').set({'name': name});
+
+  @override
+  Future<void> rejectJoin(String code, String userId, String reason) =>
+      _game(code).child('joins/$userId/error').set(reason);
+
+  @override
+  Future<bool> buzz(String code, int round) async {
+    try {
+      // Las reglas solo aceptan el primer buzz de cada ronda.
+      await _game(code).child('buzz').set({'uid': userId, 'round': round});
+      return true;
+    } on FirebaseException catch (e) {
+      if (_isPermissionDenied(e)) return false;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> deleteGame(String code) => _game(code).remove();
+
+  @override
+  Future<void> sendFeedback({required String name, required String text}) =>
+      _db.ref('feedback').push().set({
+        'name': name,
+        'text': text,
+        'date': DateTime.now().toUtc().toIso8601String(),
+        'app': 'flutter',
+      });
+
+  @override
+  Future<void> saveAnalytics(Map<String, Object?> summary) =>
+      _db.ref('analytics').push().set(summary);
+
+  Future<void> dispose() async => _offsetSub?.cancel();
+
+  static GameRecord? _parse(Object? value) =>
+      value is Map && value['state'] is Map ? GameRecord.fromJson(value) : null;
+
+  static bool _isPermissionDenied(FirebaseException e) =>
+      e.code.contains('permission-denied') || e.code.contains('permission_denied');
+}

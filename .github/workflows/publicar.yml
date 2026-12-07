@@ -1,0 +1,111 @@
+# Cada vez que se sube algo a main: corre las pruebas, arma la APK firmada y
+# publica la versión web en GitHub Pages, con la APK descargable al lado
+# (https://<usuario>.github.io/<repositorio>/letras.apk).
+#
+# Necesita, en Settings del repositorio:
+#   - Secrets and variables > Actions: ANDROID_KEYSTORE_BASE64 y ANDROID_KEYSTORE_PASSWORD.
+#   - Pages > Source: "GitHub Actions".
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Si se suben dos cambios seguidos, se publican en orden y no a la vez.
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: 3.50.2
+
+jobs:
+  pruebas:
+    # Las capturas de referencia (test/goldens) se generaron en Windows; en
+    # otro sistema las letras se dibujan distinto y fallarían.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  compilar:
+    needs: pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Dirección de la web
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          echo "REPO=$REPO" >> "$GITHUB_ENV"
+          echo "WEB_URL=https://${OWNER,,}.github.io/$REPO/" >> "$GITHUB_ENV"
+
+      - name: Clave de firma
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Faltan los secretos ANDROID_KEYSTORE_BASE64 y ANDROID_KEYSTORE_PASSWORD. Sin ellos la APK quedaría firmada con una clave de prueba y no se podría instalar encima de la anterior."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/letras-release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyPassword=%s\nkeyAlias=letras\n' \
+            "$RUNNER_TEMP/letras-release.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > android/key.properties
+
+      # Gradle no instala solo el NDK que pide Flutter.
+      - name: NDK de Android
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null'
+
+      - run: flutter pub get
+
+      # El número de compilación sube en cada ejecución: Android solo instala
+      # una actualización si su número es mayor que el de la versión instalada.
+      - name: APK
+        run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=WEB_URL="$WEB_URL"
+
+      - name: Web
+        run: |
+          flutter build web --release --base-href "/$REPO/" --dart-define=WEB_URL="$WEB_URL"
+          cp build/app/outputs/flutter-apk/app-release.apk build/web/letras.apk
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: letras-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/web
+
+  publicar:
+    needs: compilar
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

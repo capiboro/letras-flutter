@@ -1,0 +1,113 @@
+import 'dart:math';
+
+import '../game/game.dart';
+
+/// Códigos de partida: 4 caracteres sin los que se confunden (0/O, 1/I/L).
+abstract final class GameCodes {
+  static const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  static final _valid = RegExp('^[$alphabet]{4}\$');
+
+  static String generate(Random random) =>
+      List.generate(4, (_) => alphabet[random.nextInt(alphabet.length)]).join();
+
+  /// Normaliza lo que escribe el jugador (minúsculas, espacios).
+  static String normalize(String input) => input.trim().toUpperCase();
+
+  static bool isValid(String code) => _valid.hasMatch(code);
+}
+
+/// Pedido de un jugador para entrar a la partida. Lo escribe el jugador y lo
+/// acepta o rechaza el líder, que es el único que modifica la partida.
+class JoinRequest {
+  const JoinRequest({required this.name, this.error});
+
+  final String name;
+
+  /// [RuleViolation.name] si el líder lo rechazó (nombre repetido, sala llena…).
+  final String? error;
+}
+
+class BuzzRecord {
+  const BuzzRecord({required this.playerId, required this.round});
+
+  final String playerId;
+  final int round;
+}
+
+/// Lo que hay guardado de una partida en el servidor.
+class GameRecord {
+  const GameRecord({
+    required this.leaderId,
+    required this.state,
+    this.joins = const {},
+    this.buzz,
+  });
+
+  final String leaderId;
+  final GameState state;
+
+  /// Por id de usuario.
+  final Map<String, JoinRequest> joins;
+  final BuzzRecord? buzz;
+
+  factory GameRecord.fromJson(Map<dynamic, dynamic> json) {
+    final joins = (json['joins'] as Map?) ?? const {};
+    final buzz = json['buzz'] as Map?;
+    return GameRecord(
+      leaderId: json['leader'] as String,
+      state: GameState.fromJson(json['state'] as Map),
+      joins: {
+        for (final MapEntry(:key, :value) in joins.entries)
+          if (value is Map && value['name'] is String)
+            key as String: JoinRequest(name: value['name'] as String, error: value['error'] as String?),
+      },
+      buzz: buzz == null
+          ? null
+          : BuzzRecord(playerId: buzz['uid'] as String, round: (buzz['round'] as num).toInt()),
+    );
+  }
+}
+
+/// Lo que el juego necesita de un servidor. La implementación real es
+/// [FirebaseBackend]; en las pruebas se usa una en memoria.
+///
+/// Cada dispositivo tiene un [userId] propio (en Firebase, un usuario anónimo
+/// que se mantiene aunque se cierre la app). Ese id es el del jugador en la
+/// partida, y es lo que las reglas de seguridad usan para saber quién es el
+/// líder.
+abstract interface class GameBackend {
+  String get userId;
+
+  /// Hora del servidor en ms, para que el reloj se vea igual en todos los
+  /// celulares aunque tengan la hora mal.
+  int now();
+
+  /// Crea la partida. Devuelve `false` si el código ya está ocupado.
+  Future<bool> createGame(String code, GameState state);
+
+  /// Solo el líder.
+  Future<void> saveState(String code, GameState state);
+
+  Future<GameRecord?> fetch(String code);
+
+  /// Emite `null` si la partida no existe o se borró.
+  Stream<GameRecord?> watch(String code);
+
+  Future<void> requestJoin(String code, String name);
+
+  /// Solo el líder.
+  Future<void> rejectJoin(String code, String userId, String reason);
+
+  /// Presiona el buzzer en esta ronda. `true` si fue el primero.
+  Future<bool> buzz(String code, int round);
+
+  /// Solo el líder (o cualquiera, si la partida tiene más de 2 horas).
+  Future<void> deleteGame(String code);
+
+  /// Comentario desde la pantalla "Comentarios". Nadie puede leerlos desde
+  /// el juego: se revisan en la consola de Firebase.
+  Future<void> sendFeedback({required String name, required String text});
+
+  /// Resumen de una partida terminada (para estadísticas).
+  Future<void> saveAnalytics(Map<String, Object?> summary);
+}
