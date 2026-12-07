@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../online/host_session.dart';
+import '../app_update.dart';
 import '../common.dart';
 import '../services.dart';
 import '../theme.dart';
@@ -19,6 +21,7 @@ class StartScreen extends StatefulWidget {
 class _StartScreenState extends State<StartScreen> with RouteAware {
   HostSession? _resumable;
   bool _checked = false;
+  AppUpdate? _update;
 
   @override
   void didChangeDependencies() {
@@ -28,6 +31,9 @@ class _StartScreenState extends State<StartScreen> with RouteAware {
     if (!_checked) {
       _checked = true;
       _checkResume();
+      Services.of(context).updateCheck().then((u) {
+        if (mounted && u != null) setState(() => _update = u);
+      });
     }
   }
 
@@ -76,6 +82,12 @@ class _StartScreenState extends State<StartScreen> with RouteAware {
     Navigator.push(context, MaterialPageRoute<void>(builder: (_) => LeaderRoot(session: session)));
   }
 
+  /// Abre la descarga de la APK nueva; Android ofrece instalarla encima.
+  Future<void> _installUpdate(AppUpdate u) async {
+    final ok = await launchUrl(u.url, mode: LaunchMode.externalApplication).catchError((Object _) => false);
+    if (!ok && mounted) showMessage(context, 'No se pudo abrir ${u.url}');
+  }
+
   void _join({required bool asPlayer}) => Navigator.push(
         context,
         MaterialPageRoute<void>(
@@ -96,6 +108,22 @@ class _StartScreenState extends State<StartScreen> with RouteAware {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (_update case final u?) ...[
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+                decoration: BoxDecoration(
+                  color: Palette.green.withValues(alpha: .1),
+                  border: Border.all(color: Palette.green.withValues(alpha: .4)),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text('⬆ Hay una versión nueva de LETRAS', style: txt(12, bold: true, color: Palette.green)),
+                  const SizedBox(width: 10),
+                  PrimaryButton('ACTUALIZAR', small: true, onPressed: () => _installUpdate(u)),
+                ]),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (_resumable != null) ...[
               OutlineButton(
                 '▶ Retomar partida ${_resumable!.code}',
@@ -200,6 +228,10 @@ class _StartScreenState extends State<StartScreen> with RouteAware {
                       onPressed: () => AppServices.share(context, 'LETRAS ${AppServices.appLink}')),
               ],
             ),
+            if (appBuild > 0) ...[
+              const SizedBox(height: 10),
+              Text('versión $appBuild', style: txt(9, color: Palette.white(.18))),
+            ],
           ],
         ),
       ),

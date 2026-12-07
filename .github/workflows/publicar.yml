@@ -82,12 +82,16 @@ jobs:
       # El número de compilación sube en cada ejecución: Android solo instala
       # una actualización si su número es mayor que el de la versión instalada.
       - name: APK
-        run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=WEB_URL="$WEB_URL"
+        run: >-
+          flutter build apk --release --build-number=${{ github.run_number }}
+          --dart-define=WEB_URL="$WEB_URL" --dart-define=BUILD=${{ github.run_number }}
 
       - name: Web
         run: |
           flutter build web --release --base-href "/$REPO/" --dart-define=WEB_URL="$WEB_URL"
           cp build/app/outputs/flutter-apk/app-release.apk build/web/letras.apk
+          # La app instalada lo consulta para avisar que hay una versión nueva.
+          echo '{"build": ${{ github.run_number }}, "apk": "letras.apk"}' > build/web/apk.json
 
       - uses: actions/upload-artifact@v5
         with:

@@ -10,13 +10,23 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../game/game.dart';
 import '../online/backend.dart';
 import '../online/host_session.dart';
+import 'app_update.dart';
 
 /// Lo que comparten todas las pantallas: el servidor y lo que se recuerda en
 /// el dispositivo (último nombre usado, partida en curso del líder).
 class AppServices {
-  AppServices({required this.backend, required this.prefs, Random? random, DictionaryLoader? dictionary})
-      : random = random ?? Random.secure(),
-        dictionary = dictionary ?? loadAssetDictionary;
+  AppServices({
+    required this.backend,
+    required this.prefs,
+    Random? random,
+    DictionaryLoader? dictionary,
+    UpdateChecker? updateCheck,
+  })  : random = random ?? Random.secure(),
+        dictionary = dictionary ?? loadAssetDictionary,
+        updateCheck = updateCheck ?? (() => checkApkUpdate(webUrl: webUrl));
+
+  /// ¿Hay una APK más nueva? (En las pruebas se reemplaza.)
+  final UpdateChecker updateCheck;
 
   /// Diccionario del modo Escrito (en las pruebas se reemplaza).
   final DictionaryLoader dictionary;
