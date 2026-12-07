@@ -5,6 +5,7 @@ import 'catalog.dart';
 import 'config.dart';
 import 'deck.dart';
 import 'player.dart';
+import 'writing.dart';
 
 /// En qué momento de la partida estamos. Reemplaza las variables sueltas y el
 /// texto del botón ("ROBAR", "REVELAR") que el juego HTML usaba para decidir.
@@ -29,6 +30,9 @@ enum Phase {
 
   /// Modo Competencia: alguien presionó y el líder marca ✓ o ☠.
   buzzed,
+
+  /// Modo Escrito: cartas reveladas, los jugadores envían su palabra.
+  writing,
 
   ended,
 }
@@ -102,7 +106,9 @@ class GameState {
     required this.timerStartedAt,
     required this.lastOutcome,
     required List<RoundRecord> history,
-  })  : players = List.unmodifiable(players),
+    required List<AnswerResult> roundResults,
+  })  : roundResults = List.unmodifiable(roundResults),
+        players = List.unmodifiable(players),
         scores = Map.unmodifiable(scores),
         deck = List.unmodifiable(deck),
         hand = List.unmodifiable(hand),
@@ -130,6 +136,7 @@ class GameState {
         timerStartedAt: null,
         lastOutcome: null,
         history: const [],
+        roundResults: const [],
       );
 
   final GameMode mode;
@@ -161,6 +168,12 @@ class GameState {
 
   /// Rondas ganadas, en orden.
   final List<RoundRecord> history;
+
+  /// Modo Escrito: resultado de la última ronda cerrada (vacío al robar).
+  final List<AnswerResult> roundResults;
+
+  /// Respuestas aceptadas solo mientras se escribe.
+  static const answerGraceMs = 1500;
 
   // ── Consultas ──
 
@@ -263,12 +276,16 @@ class GameState {
     if (!hasMoreRounds) _fail(RuleViolation.noMoreRounds, 'No quedan rondas');
     final drawn = drawHand(deck, cardCount: cardCount, random: random)!;
     final bomb = drawn.hand.any((c) => c is EffectCard && c.effect == Effect.bomb);
+    final seconds = mode == GameMode.writing
+        ? (bomb ? config.writeTimeBomb : config.writeTime)
+        : (bomb ? config.timeBomb : config.timeMax);
     return _copy(
       phase: Phase.faceDown,
       deck: drawn.rest,
       hand: drawn.hand,
       round: round + 1,
-      timerSeconds: bomb ? config.timeBomb : config.timeMax,
+      timerSeconds: seconds,
+      roundResults: const [],
       currentPlayerIndex: null,
       buzzedPlayerId: null,
       timerStartedAt: null,
@@ -280,6 +297,9 @@ class GameState {
     _requirePhase({Phase.faceDown});
     if (mode == GameMode.competition) {
       return _copy(phase: Phase.buzzerOpen, timerStartedAt: now);
+    }
+    if (mode == GameMode.writing) {
+      return _copy(phase: Phase.writing, timerStartedAt: now);
     }
     final duel = hand.any((c) => c is EffectCard && c.effect == Effect.duel);
     // El Duelo no usa reloj: gana quien responda primero, según el líder.
@@ -333,6 +353,41 @@ class GameState {
     return _endRound(RoundOutcome.timedOut);
   }
 
+  /// Modo Escrito: ¿ya respondieron todos en esta ronda?
+  bool everyoneAnswered(Map<String, WrittenAnswer> answers) =>
+      players.every((p) => answers[p.id]?.round == round);
+
+  /// Modo Escrito: cierra la ronda (se acabó el tiempo o respondieron todos),
+  /// revisa las respuestas y reparte los puntos.
+  ///
+  /// [inDictionary] recibe palabras normalizadas. Las respuestas que llegaron
+  /// más de [answerGraceMs] después del final del reloj cuentan como tarde.
+  GameState closeWriting({
+    required Map<String, WrittenAnswer> answers,
+    required bool Function(String word) inDictionary,
+  }) {
+    _requirePhase({Phase.writing});
+    final results = scoreWritingRound(
+      players: players,
+      answers: answers,
+      hand: hand,
+      config: config,
+      round: round,
+      deadline: timerStartedAt! + timerSeconds * 1000 + answerGraceMs,
+      inDictionary: inDictionary,
+    );
+    final newScores = {...scores};
+    for (final r in results) {
+      newScores[r.playerId] = max(0, (newScores[r.playerId] ?? 0) + r.points);
+    }
+    final winner = results.where((r) => r.verdict.ok).firstOrNull;
+    return _copy(
+      scores: newScores,
+      history: winner == null ? null : [...history, RoundRecord(round: round, winnerId: winner.playerId)],
+      roundResults: results,
+    )._endRound(winner == null ? RoundOutcome.noWinner : RoundOutcome.completed);
+  }
+
   /// Ajuste manual de puntos desde el marcador del líder.
   GameState adjustScore(String playerId, int delta) {
     if (!isPlaying) _fail(RuleViolation.wrongPhase, 'Solo durante la partida');
@@ -369,6 +424,7 @@ class GameState {
       timerStartedAt: null,
       lastOutcome: null,
       history: const [],
+      roundResults: const [],
     );
   }
 
@@ -385,6 +441,7 @@ class GameState {
         timerStartedAt: null,
         lastOutcome: null,
         history: const [],
+        roundResults: const [],
       );
 
   GameState _award(String playerId, int points) => _copy(
@@ -438,6 +495,7 @@ class GameState {
     Object? timerStartedAt = _unset,
     Object? lastOutcome = _unset,
     List<RoundRecord>? history,
+    List<AnswerResult>? roundResults,
   }) =>
       GameState._(
         mode: mode,
@@ -463,6 +521,7 @@ class GameState {
             ? this.lastOutcome
             : lastOutcome as RoundOutcome?,
         history: history ?? this.history,
+        roundResults: roundResults ?? this.roundResults,
       );
 
   // ── Firebase ──
@@ -485,6 +544,7 @@ class GameState {
         'history': [
           for (final r in history) {'round': r.round, 'winner': r.winnerId},
         ],
+        'results': [for (final r in roundResults) r.toJson()],
       };
 
   /// Lee el estado guardado. Tolera lo que hace Firebase: borra listas y mapas
@@ -519,6 +579,7 @@ class GameState {
         for (final m in maps(json['history']))
           RoundRecord(round: (m['round'] as num).toInt(), winnerId: m['winner'] as String),
       ],
+      roundResults: [for (final m in maps(json['results'])) AnswerResult.fromJson(m)],
     );
   }
 

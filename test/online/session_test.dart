@@ -21,13 +21,18 @@ void main() {
 
   setUp(() => server = MemoryServer());
 
-  Future<HostSession> host({GameMode mode = GameMode.competition, GameConfig? config}) =>
+  Future<HostSession> host({
+    GameMode mode = GameMode.competition,
+    GameConfig? config,
+    DictionaryLoader? dictionary,
+  }) =>
       HostSession.create(
         backend: server.client('leader'),
         mode: mode,
         leaderName: 'Boris',
         config: config,
         random: Random(1),
+        dictionary: dictionary,
       );
 
   Future<GuestSession> guest(HostSession h, String uid, [String? name]) =>
@@ -228,6 +233,119 @@ void main() {
         async.elapse(const Duration(seconds: 30));
         expect(h.state.value.phase, Phase.buzzed);
       });
+    });
+  });
+
+  group('ronda en modo Escrito', () {
+    // Diccionario de prueba: acepta las palabras de menos de 5 letras.
+    Future<bool Function(String)> dictionary() async => (String w) => w.length < 5;
+
+    Future<(HostSession, GuestSession, GuestSession)> ready() async {
+      final h = await host(
+        mode: GameMode.writing,
+        config: GameConfig(difficulty: Difficulty.easy),
+        dictionary: dictionary,
+      );
+      final a = await guest(h, 'alice', 'Alice');
+      final b = await guest(h, 'bob', 'Bob');
+      await settle();
+      h.start();
+      h.draw();
+      h.reveal();
+      await settle();
+      return (h, a, b);
+    }
+
+    String letter(GameState s, LetterColor color) =>
+        s.hand.whereType<LetterCard>().firstWhere((c) => c.color == color).letter;
+
+    test('cada uno envía una respuesta; al responder todos se cierra la ronda', () async {
+      final (h, a, b) = await ready();
+      expect(a.state.value.phase, Phase.writing);
+      expect(a.canAnswer, isTrue);
+      final blue = letter(h.state.value, LetterColor.blue);
+      final red = letter(h.state.value, LetterColor.red);
+
+      expect(await a.submitAnswer(blue), isTrue);
+      await settle();
+      expect(a.canAnswer, isFalse);
+      expect(await a.submitAnswer('otra'), isFalse, reason: 'una sola por ronda');
+      expect(h.state.value.phase, Phase.writing, reason: 'falta Bob');
+      expect(h.answers.value.keys, ['alice']);
+
+      expect(await b.submitAnswer(red), isTrue);
+      await settle();
+      final s = h.state.value;
+      expect(s.phase, Phase.waitingToDraw);
+      expect(s.roundResults.map((r) => (r.playerId, r.verdict.ok)), [('alice', true), ('bob', false)]);
+      expect(s.scoreOf('alice'), s.pointsAtStake + 1);
+      expect(b.state.value.roundResults, hasLength(2), reason: 'los jugadores ven el resultado');
+    });
+
+    test('no se puede responder fuera de la ronda ni sin ser jugador', () async {
+      final (h, a, _) = await ready();
+      final viewer = await GuestSession.join(backend: server.client('carol'), code: h.code);
+      expect(viewer.canAnswer, isFalse);
+      expect(await server.client('carol').submitAnswer(h.code, h.state.value.round, 'x'), isFalse);
+      await h.closeWritingNow();
+      await settle();
+      expect(await a.submitAnswer('tarde'), isFalse);
+    });
+
+    test('el líder puede cerrar antes; quien no respondió no suma', () async {
+      final (h, a, _) = await ready();
+      await a.submitAnswer(letter(h.state.value, LetterColor.blue) * 6); // cumple letras, no existe
+      await settle();
+      await h.closeWritingNow();
+      await settle();
+      final byId = {for (final r in h.state.value.roundResults) r.playerId: r};
+      expect(byId['alice']!.verdict.problem, AnswerProblem.notInDictionary);
+      expect(byId['bob']!.answered, isFalse);
+    });
+
+    test('se cierra sola cuando se acaba el tiempo', () {
+      fakeAsync((async) {
+        server.now = () => t0 + async.elapsed.inMilliseconds;
+        late HostSession h;
+        late GuestSession a;
+        host(mode: GameMode.writing, config: GameConfig(difficulty: Difficulty.easy), dictionary: dictionary)
+            .then((v) => h = v);
+        async.flushMicrotasks();
+        guest(h, 'alice', 'Alice').then((v) => a = v);
+        async.flushMicrotasks();
+        h.addLocalPlayer('Mesa'); // nunca responde
+        h.start();
+        h.draw();
+        h.reveal();
+        async.flushMicrotasks();
+        a.submitAnswer(letter(h.state.value, LetterColor.blue));
+        async.flushMicrotasks();
+        final ms = h.state.value.timerSeconds * 1000;
+
+        async.elapse(Duration(milliseconds: ms));
+        expect(h.state.value.phase, Phase.writing, reason: 'margen para respuestas en camino');
+        async.elapse(const Duration(milliseconds: GameState.answerGraceMs + 100));
+        expect(h.state.value.phase, Phase.waitingToDraw);
+        expect(h.state.value.history.single.winnerId, 'alice');
+      });
+    });
+
+    test('si el diccionario no carga, avisa y no cierra', () async {
+      final h = await host(
+        mode: GameMode.writing,
+        config: GameConfig(difficulty: Difficulty.easy),
+        dictionary: () async => throw StateError('sin diccionario'),
+      );
+      await guest(h, 'alice', 'Alice');
+      await guest(h, 'bob', 'Bob');
+      await settle();
+      h
+        ..start()
+        ..draw()
+        ..reveal();
+      await h.closeWritingNow();
+      expect(h.state.value.phase, Phase.writing);
+      expect(h.saveError.value, isA<StateError>());
     });
   });
 

@@ -17,6 +17,8 @@ Future<void> main() async {
     for (final (font, file) in [('Gelasio', 'gelasio'), ('Arimo', 'arimo'), ('Cousine', 'cousine'), ('Tinos', 'tinos')]) {
       yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString('assets/fonts/OFL-$file.txt'));
     }
+    yield LicenseEntryWithLineBreaks(
+        ['Diccionario RLA-ES'], await rootBundle.loadString('assets/dictionary/LICENCIA.txt'));
   });
 
   runApp(const LetrasApp());

@@ -83,6 +83,9 @@ void main() {
         expect(effects.toSet(), hasLength(effects.length), reason: 'efectos repetidos, seed $seed');
         expect(effects.contains(Effect.start) && effects.contains(Effect.end), isFalse,
             reason: 'Inicia con + Termina en, seed $seed');
+        expect(effects.contains(Effect.wild) && (effects.contains(Effect.start) || effects.contains(Effect.end)),
+            isFalse,
+            reason: 'Comodín + Inicia con / Termina en, seed $seed');
         for (final c in hand.whereType<EffectCard>()) {
           expect(c.theme != null, c.effect == Effect.theme, reason: 'seed $seed');
         }

@@ -73,12 +73,22 @@ enum Effect {
   final int defaultPoints;
   final int weight;
 
-  /// El Duelo no existe en modo Competencia: ahí ya compiten todos.
-  bool allowedIn(GameMode mode) => !(this == duel && mode == GameMode.competition);
+  /// - Duelo: solo en Normal (en los otros modos ya compiten todos).
+  /// - Tema: no en Escrito, porque no se puede revisar automáticamente.
+  bool allowedIn(GameMode mode) => switch (this) {
+        duel => mode == GameMode.normal,
+        theme => mode != GameMode.writing,
+        _ => true,
+      };
 
-  /// "Inicia con" y "Termina en" no pueden salir en la misma mano.
-  bool conflictsWith(Effect other) =>
-      (this == start && other == end) || (this == end && other == start);
+  /// Pares que no pueden salir en la misma mano:
+  /// - "Inicia con" y "Termina en".
+  /// - "Comodín" con cualquiera de esos dos: el Comodín hace opcional la letra
+  ///   que ellos exigen en una posición.
+  bool conflictsWith(Effect other) {
+    bool pair(Effect a, Effect b) => (this == a && other == b) || (this == b && other == a);
+    return pair(start, end) || pair(wild, start) || pair(wild, end);
+  }
 
   static Effect fromKey(String key) => values.firstWhere(
         (e) => e.key == key,
@@ -91,7 +101,13 @@ enum GameMode {
   normal('normal'),
 
   /// Todos compiten con su celular; gana el primero que presiona el buzzer.
-  competition('competencia');
+  competition('competencia'),
+
+  /// Todos escriben su palabra en el celular; la app la revisa sola.
+  writing('escrito');
+
+  /// Los jugadores usan su propio celular (no los escribe el líder).
+  bool get playersJoinRemotely => this != normal;
 
   const GameMode(this.key);
   final String key;

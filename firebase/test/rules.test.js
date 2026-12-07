@@ -190,6 +190,60 @@ for (const [i, { name, file, legacyOpen }] of ruleSets.entries()) {
       });
     });
 
+    describe('respuestas del modo Escrito', () => {
+      const writing = state({ mode: 'escrito', phase: 'writing', round: 3 });
+      const answer = (extra = {}) => ({ round: 3, text: 'PATO', at: SERVER_TIME, ...extra });
+      const ref = (uid, who = uid) => db(uid).ref(`games/ABCD/answers/${who}`);
+
+      test('cada jugador envía la suya mientras se escribe', async () => {
+        await seedGame(writing);
+        await assertSucceeds(ref('alice').set(answer()));
+        await assertSucceeds(ref('bob').set(answer({ text: 'GATO ROJO' })));
+      });
+
+      test('una sola por ronda; en la siguiente, otra', async () => {
+        await seedGame(writing);
+        await assertSucceeds(ref('alice').set(answer()));
+        await assertFails(ref('alice').set(answer({ text: 'OTRA' })));
+        await seedGame(state({ mode: 'escrito', phase: 'writing', round: 4 }), {
+          answers: { alice: { round: 3, text: 'PATO', at: Date.now() } },
+        });
+        await assertSucceeds(ref('alice').set(answer({ round: 4 })));
+      });
+
+      test('nadie responde a nombre de otro ni borra la de otro', async () => {
+        await seedGame(writing, { answers: { bob: { round: 3, text: 'GATO', at: Date.now() } } });
+        await assertFails(ref('alice', 'bob').set(answer()));
+        await assertFails(ref('alice', 'bob').remove());
+      });
+
+      test('solo en la ronda actual, mientras se escribe y siendo jugador', async () => {
+        await seedGame(writing);
+        await assertFails(ref('alice').set(answer({ round: 2 })));
+        await assertFails(ref('carol').set(answer()));
+        await seedGame(state({ mode: 'escrito', phase: 'waitingToDraw', round: 3 }));
+        await assertFails(ref('alice').set(answer()));
+      });
+
+      test('la hora tiene que ser la del servidor', async () => {
+        await seedGame(writing);
+        await assertFails(ref('alice').set(answer({ at: Date.now() - 5000 })));
+      });
+
+      test('texto entre 1 y 60 caracteres y sin datos de más', async () => {
+        await seedGame(writing);
+        await assertFails(ref('alice').set(answer({ text: '' })));
+        await assertFails(ref('alice').set(answer({ text: 'A'.repeat(61) })));
+        await assertFails(ref('alice').set(answer({ extra: 1 })));
+        await assertSucceeds(ref('alice').set(answer({ text: 'A'.repeat(60) })));
+      });
+
+      test('el líder puede borrarlas (al borrar la partida)', async () => {
+        await seedGame(writing, { answers: { bob: { round: 3, text: 'GATO', at: Date.now() } } });
+        await assertSucceeds(db('leader').ref('games/ABCD/answers').remove());
+      });
+    });
+
     describe('borrar partidas', () => {
       test('el líder borra la suya', async () => {
         await seedGame();

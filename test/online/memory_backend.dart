@@ -134,6 +134,25 @@ class MemoryBackend implements GameBackend {
   }
 
   @override
+  Future<bool> submitAnswer(String code, int round, String text) async {
+    server._checkWritable();
+    final g = _game(code);
+    final state = g['state'] as Map;
+    final answers = (g['answers'] ??= <String, dynamic>{}) as Map;
+    final current = answers[userId] as Map?;
+    final ok = state['phase'] == 'writing' &&
+        state['round'] == round &&
+        (state['scores'] as Map).containsKey(userId) &&
+        text.isNotEmpty &&
+        text.length <= GameBackend.maxAnswerLength &&
+        (current == null || current['round'] != round);
+    if (!ok) return false;
+    answers[userId] = {'round': round, 'text': text, 'at': now()};
+    server._changed(code);
+    return true;
+  }
+
+  @override
   Future<void> sendFeedback({required String name, required String text}) async {
     server._checkWritable();
     server.feedback.add({'name': name, 'text': text});

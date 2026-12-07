@@ -1,0 +1,33 @@
+# Palabras que faltan en el diccionario de LibreOffice (chilenismos y otras).
+# Una por línea, con sus plurales y formas (esta lista no se expande sola).
+# Después de editar: python tool/build_dictionary.py es_CL.aff es_CL.dic tool/palabras_extra.txt
+palta
+paltas
+guagua
+guaguas
+polola
+pololas
+sopaipilla
+sopaipillas
+cabro
+cabros
+cabra
+cabras
+luca
+lucas
+chomba
+chombas
+cachureo
+cachureos
+flaite
+flaites
+cuico
+cuica
+cuicos
+cuicas
+chaucha
+chauchas
+cocavi
+cocavis
+pituto
+pitutos

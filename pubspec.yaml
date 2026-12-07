@@ -71,6 +71,9 @@ flutter:
     - assets/fonts/OFL-arimo.txt
     - assets/fonts/OFL-cousine.txt
     - assets/fonts/OFL-tinos.txt
+    # Modo Escrito: diccionario (solo lo carga el líder, al jugar ese modo).
+    - assets/dictionary/es.txt
+    - assets/dictionary/LICENCIA.txt
 
   # Equivalentes libres, con las mismas medidas, de las fuentes del juego HTML:
   # Georgia → Gelasio, Arial → Arimo, Courier New → Cousine, Times → Tinos.

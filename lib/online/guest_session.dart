@@ -26,16 +26,22 @@ enum JoinStatus {
 }
 
 /// La partida vista desde el celular de un jugador o espectador. Solo lee el
-/// estado; lo único que escribe es su pedido para unirse y el buzzer.
+/// estado; lo único que escribe es su pedido para unirse, el buzzer y, en el
+/// modo Escrito, su respuesta.
 class GuestSession {
   GuestSession._(this.backend, this.code, GameRecord first, {required bool asPlayer})
       : state = ValueNotifier(first.state),
+        answers = ValueNotifier(first.answers),
         status = ValueNotifier(asPlayer ? JoinStatus.pending : JoinStatus.watching);
 
   final GameBackend backend;
   final String code;
   final ValueNotifier<GameState> state;
   final ValueNotifier<JoinStatus> status;
+
+  /// Modo Escrito: respuestas enviadas (de todos; la pantalla solo muestra
+  /// cuántas van hasta que se cierra la ronda).
+  final ValueNotifier<Map<String, WrittenAnswer>> answers;
 
   /// Motivo del rechazo ([RuleViolation.name]), si [status] es rejected.
   final ValueNotifier<String?> rejection = ValueNotifier(null);
@@ -85,6 +91,25 @@ class GuestSession {
     return backend.buzz(code, state.value.round);
   }
 
+  /// Modo Escrito: mi respuesta de esta ronda, si ya la envié.
+  WrittenAnswer? get myAnswer {
+    final a = answers.value[myId];
+    return a != null && a.round == state.value.round ? a : null;
+  }
+
+  bool get canAnswer =>
+      status.value == JoinStatus.joined && state.value.phase == Phase.writing && myAnswer == null;
+
+  /// Envía la respuesta (una por ronda). `true` si el servidor la aceptó.
+  Future<bool> submitAnswer(String text) async {
+    final clean = text.trim();
+    if (!canAnswer || clean.isEmpty) return false;
+    final short = clean.length > GameBackend.maxAnswerLength
+        ? clean.substring(0, GameBackend.maxAnswerLength)
+        : clean;
+    return backend.submitAnswer(code, state.value.round, short);
+  }
+
   /// Segundos que le quedan al reloj, según la hora del servidor.
   double? secondsLeft() => state.value.secondsLeft(backend.now());
 
@@ -99,6 +124,7 @@ class GuestSession {
       return;
     }
     state.value = record.state;
+    answers.value = record.answers;
     if (status.value == JoinStatus.watching) return;
     if (record.state.playerById(myId) != null) {
       status.value = JoinStatus.joined;

@@ -20,6 +20,7 @@ import 'firebase_options.dart';
 ///   state:     GameState.toJson()        ← solo lo escribe el líder
 ///   joins/{uid}: {name, error?}          ← el jugador pide entrar
 ///   buzz:      {uid, round}              ← el primero en presionar
+///   answers/{uid}: {round, text, at}     ← modo Escrito, una por ronda
 /// ```
 class FirebaseBackend implements GameBackend {
   FirebaseBackend._(this._db, this.userId);
@@ -106,6 +107,23 @@ class FirebaseBackend implements GameBackend {
     try {
       // Las reglas solo aceptan el primer buzz de cada ronda.
       await _game(code).child('buzz').set({'uid': userId, 'round': round});
+      return true;
+    } on FirebaseException catch (e) {
+      if (_isPermissionDenied(e)) return false;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<bool> submitAnswer(String code, int round, String text) async {
+    try {
+      // Las reglas aceptan una por ronda, solo mientras se escribe, y exigen
+      // la hora del servidor (así el orden de llegada no se puede falsear).
+      await _game(code).child('answers/$userId').set({
+        'round': round,
+        'text': text,
+        'at': ServerValue.timestamp,
+      });
       return true;
     } on FirebaseException catch (e) {
       if (_isPermissionDenied(e)) return false;

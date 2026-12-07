@@ -2,6 +2,25 @@ import 'catalog.dart';
 
 enum CardFont { georgia, sans, mono, times }
 
+/// Modo Escrito: cómo se reparten los puntos entre las respuestas correctas.
+enum WritingScoring {
+  /// Todas las correctas suman; la primera, 1 punto extra.
+  allCorrect,
+
+  /// Solo suma la primera correcta.
+  firstOnly,
+
+  /// Todas suman, más un bono por orden: 1.ª +2, 2.ª +1.
+  speed;
+
+  /// Puntos para la respuesta correcta número [correctIndex] (desde 0).
+  int pointsFor({required int stake, required int correctIndex}) => switch (this) {
+        allCorrect => stake + (correctIndex == 0 ? 1 : 0),
+        firstOnly => correctIndex == 0 ? stake : 0,
+        speed => stake + (correctIndex == 0 ? 2 : (correctIndex == 1 ? 1 : 0)),
+      };
+}
+
 /// Cuántos efectos puede traer cada mano, además de la letra azul y la roja.
 enum Difficulty {
   easy(0),
@@ -42,12 +61,15 @@ class GameConfig {
   static const minTime = 3, maxTime = 15;
   static const minBomb = 1, maxBomb = 10;
   static const minPoints = 1, maxPoints = 9;
+  static const minWriteTime = 10, maxWriteTime = 60;
 
   factory GameConfig({
     int timeMax = 5,
     int timeBomb = 3,
     CardFont font = CardFont.georgia,
     Difficulty difficulty = Difficulty.normal,
+    WritingScoring scoring = WritingScoring.allCorrect,
+    int writeTime = 20,
     int roundLimit = 0,
     Map<Effect, EffectSetting>? effects,
   }) {
@@ -58,6 +80,8 @@ class GameConfig {
       timeBomb: b,
       font: font,
       difficulty: difficulty,
+      scoring: scoring,
+      writeTime: writeTime.clamp(minWriteTime, maxWriteTime),
       roundLimit: roundLimit < 0 ? 0 : roundLimit,
       effects: Map.unmodifiable({
         for (final e in Effect.values)
@@ -72,6 +96,8 @@ class GameConfig {
     required this.timeBomb,
     required this.font,
     required this.difficulty,
+    required this.scoring,
+    required this.writeTime,
     required this.roundLimit,
     required this.effects,
   });
@@ -83,6 +109,14 @@ class GameConfig {
   final int timeBomb;
   final CardFont font;
   final Difficulty difficulty;
+
+  /// Modo Escrito: reparto de puntos.
+  final WritingScoring scoring;
+
+  /// Modo Escrito: segundos para escribir (con Bomba, la mitad, mínimo 5).
+  final int writeTime;
+
+  int get writeTimeBomb => (writeTime ~/ 2).clamp(5, writeTime);
 
   /// Máximo de rondas; 0 = sin límite (se juega hasta que se acaba el mazo).
   final int roundLimit;
@@ -106,6 +140,8 @@ class GameConfig {
     int? timeBomb,
     CardFont? font,
     Difficulty? difficulty,
+    WritingScoring? scoring,
+    int? writeTime,
     int? roundLimit,
     Map<Effect, EffectSetting>? effects,
   }) =>
@@ -114,6 +150,8 @@ class GameConfig {
         timeBomb: timeBomb ?? this.timeBomb,
         font: font ?? this.font,
         difficulty: difficulty ?? this.difficulty,
+        scoring: scoring ?? this.scoring,
+        writeTime: writeTime ?? this.writeTime,
         roundLimit: roundLimit ?? this.roundLimit,
         effects: effects ?? this.effects,
       );
@@ -126,6 +164,8 @@ class GameConfig {
         'timeBomb': timeBomb,
         'font': font.name,
         'difficulty': difficulty.name,
+        'scoring': scoring.name,
+        'writeTime': writeTime,
         'roundLimit': roundLimit,
         'effects': {
           for (final e in Effect.values)
@@ -140,6 +180,8 @@ class GameConfig {
       timeBomb: (json['timeBomb'] as num?)?.toInt() ?? 3,
       font: CardFont.values.asNameMap()[json['font']] ?? CardFont.georgia,
       difficulty: Difficulty.values.asNameMap()[json['difficulty']] ?? Difficulty.normal,
+      scoring: WritingScoring.values.asNameMap()[json['scoring']] ?? WritingScoring.allCorrect,
+      writeTime: (json['writeTime'] as num?)?.toInt() ?? 20,
       roundLimit: (json['roundLimit'] as num?)?.toInt() ?? 0,
       effects: {
         for (final e in Effect.values)

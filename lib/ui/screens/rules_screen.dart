@@ -86,8 +86,8 @@ class _RulesScreenState extends State<RulesScreen> {
         _section(
           'CARTAS POR TURNO',
           Text(
-              'Siempre tantas cartas como jugadores haya (mínimo 2). Siempre 1 azul + 1 roja. '
-              'El resto pueden ser efectos.',
+              'Siempre 1 azul + 1 roja. Según la dificultad, pueden sumarse efectos: '
+              'Fácil, ninguno; Normal, hasta 1; Difícil, hasta 2; Extremo, hasta 3.',
               style: _body),
         ),
         _section(

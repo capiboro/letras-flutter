@@ -6,14 +6,24 @@ import 'package:flutter/foundation.dart';
 import '../game/game.dart';
 import 'backend.dart';
 
+/// Carga el diccionario del modo Escrito: devuelve la función que dice si una
+/// palabra (normalizada) existe.
+typedef DictionaryLoader = Future<bool Function(String word)> Function();
+
 /// La partida vista desde el celular del líder.
 ///
 /// El líder es el único que modifica el estado: aplica sus propias acciones y
 /// también los pedidos de los demás (unirse, buzzer), y guarda el resultado
 /// completo en el servidor. Los jugadores nunca escriben el estado.
 class HostSession {
-  HostSession._(this.backend, this.code, GameState initial, this._random)
-      : state = ValueNotifier(initial);
+  HostSession._(this.backend, this.code, GameState initial, this._random, this._loadDictionary)
+      : state = ValueNotifier(initial) {
+    // En el modo Escrito el diccionario se empieza a cargar de inmediato,
+    // para que esté listo al cerrar la primera ronda.
+    if (initial.mode == GameMode.writing && _loadDictionary != null) {
+      _dictionary.then((_) {}, onError: (Object _) {}); // el error se informa al usarlo
+    }
+  }
 
   final GameBackend backend;
   final String code;
@@ -29,6 +39,17 @@ class HostSession {
   /// partidas de más de 2 horas).
   final ValueNotifier<bool> closed = ValueNotifier(false);
 
+  /// Modo Escrito: respuestas recibidas (la pantalla muestra quiénes ya
+  /// respondieron, no qué escribieron, hasta cerrar la ronda).
+  final ValueNotifier<Map<String, WrittenAnswer>> answers = ValueNotifier(const {});
+
+  final DictionaryLoader? _loadDictionary;
+  Future<bool Function(String)>? _dictionaryFuture;
+  Future<bool Function(String)> get _dictionary => _dictionaryFuture ??= _loadDictionary == null
+      ? Future.error(StateError('Falta el diccionario del modo Escrito'))
+      : _loadDictionary();
+  bool _closing = false;
+
   StreamSubscription<GameRecord?>? _sub;
   Timer? _expiry;
   Future<void> _saving = Future.value();
@@ -40,13 +61,14 @@ class HostSession {
     required String leaderName,
     GameConfig? config,
     Random? random,
+    DictionaryLoader? dictionary,
   }) async {
     final rnd = random ?? Random.secure();
     final initial = GameState.newSession(mode: mode, leaderName: leaderName, config: config);
     for (var attempt = 0; attempt < 20; attempt++) {
       final code = GameCodes.generate(rnd);
       if (await backend.createGame(code, initial)) {
-        return HostSession._(backend, code, initial, rnd).._listen();
+        return HostSession._(backend, code, initial, rnd, dictionary).._listen();
       }
     }
     throw StateError('No se encontró un código libre');
@@ -58,10 +80,11 @@ class HostSession {
     required GameBackend backend,
     required String code,
     Random? random,
+    DictionaryLoader? dictionary,
   }) async {
     final record = await backend.fetch(code);
     if (record == null || record.leaderId != backend.userId) return null;
-    return HostSession._(backend, code, record.state, random ?? Random.secure())
+    return HostSession._(backend, code, record.state, random ?? Random.secure(), dictionary)
       .._listen()
       .._scheduleExpiry();
   }
@@ -110,6 +133,35 @@ class HostSession {
     _startedAt = DateTime.now();
   }
   void backToSetup() => _apply((s) => s.backToSetup());
+
+  /// Modo Escrito: cerrar la ronda ya, sin esperar el reloj (por ejemplo, si
+  /// alguien se fue y no va a responder).
+  Future<void> closeWritingNow() => _closeWriting(force: true);
+
+  /// Cierra la ronda del modo Escrito si respondieron todos o si [force].
+  /// La revisión necesita el diccionario, que puede estar cargándose.
+  Future<void> _closeWriting({bool force = false}) async {
+    final s = state.value;
+    if (s.phase != Phase.writing || _closing) return;
+    if (!force && !s.everyoneAnswered(answers.value)) return;
+    _closing = true;
+    try {
+      final bool Function(String) inDictionary;
+      try {
+        inDictionary = await _dictionary;
+      } catch (e) {
+        _dictionaryFuture = null; // se reintenta en el próximo cierre
+        saveError.value = e;
+        return;
+      }
+      final now = state.value;
+      // Mientras cargaba, la ronda pudo cerrarse por otro lado.
+      if (now.phase != Phase.writing || now.round != s.round) return;
+      _apply((st) => st.closeWriting(answers: answers.value, inDictionary: inDictionary));
+    } finally {
+      _closing = false;
+    }
+  }
 
   /// Cierra la partida y la borra del servidor (los jugadores vuelven al inicio).
   Future<void> close() async {
@@ -180,6 +232,8 @@ class HostSession {
       }
       _handleJoins(record);
       _handleBuzz(record);
+      answers.value = record.answers;
+      _closeWriting();
     });
   }
 
@@ -201,13 +255,23 @@ class HostSession {
     }
   }
 
-  /// En Competencia, cuando el reloj llega a 0 sin buzz, la ronda se anula.
+  /// Cuando el reloj llega a 0:
+  /// - Competencia sin buzz: la ronda se anula.
+  /// - Escrito: se cierra la ronda, con un margen para las respuestas que
+  ///   vienen en camino.
   void _scheduleExpiry() {
     _expiry?.cancel();
-    final left = state.value.phase == Phase.buzzerOpen
-        ? state.value.secondsLeft(backend.now())
-        : null;
+    final s = state.value;
+    final left = switch (s.phase) {
+      Phase.buzzerOpen || Phase.writing => s.secondsLeft(backend.now()),
+      _ => null,
+    };
     if (left == null) return;
+    if (s.phase == Phase.writing) {
+      _expiry = Timer(Duration(milliseconds: (left * 1000).ceil() + GameState.answerGraceMs),
+          () => _closeWriting(force: true));
+      return;
+    }
     _expiry = Timer(Duration(milliseconds: (left * 1000).ceil()),
         () => _apply((s) => s.expireTimer(backend.now())));
   }

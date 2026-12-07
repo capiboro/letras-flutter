@@ -41,6 +41,7 @@ class GameRecord {
     required this.state,
     this.joins = const {},
     this.buzz,
+    this.answers = const {},
   });
 
   final String leaderId;
@@ -49,6 +50,9 @@ class GameRecord {
   /// Por id de usuario.
   final Map<String, JoinRequest> joins;
   final BuzzRecord? buzz;
+
+  /// Modo Escrito: última respuesta de cada jugador, por id de usuario.
+  final Map<String, WrittenAnswer> answers;
 
   factory GameRecord.fromJson(Map<dynamic, dynamic> json) {
     final joins = (json['joins'] as Map?) ?? const {};
@@ -64,6 +68,15 @@ class GameRecord {
       buzz: buzz == null
           ? null
           : BuzzRecord(playerId: buzz['uid'] as String, round: (buzz['round'] as num).toInt()),
+      answers: {
+        for (final MapEntry(:key, :value) in ((json['answers'] as Map?) ?? const {}).entries)
+          if (value is Map && value['text'] is String && value['round'] is num && value['at'] is num)
+            key as String: WrittenAnswer(
+              round: (value['round'] as num).toInt(),
+              text: value['text'] as String,
+              at: (value['at'] as num).toInt(),
+            ),
+      },
     );
   }
 }
@@ -100,6 +113,13 @@ abstract interface class GameBackend {
 
   /// Presiona el buzzer en esta ronda. `true` si fue el primero.
   Future<bool> buzz(String code, int round);
+
+  /// Modo Escrito: envía la respuesta de esta ronda, con la hora del servidor.
+  /// `false` si se rechazó (ya respondió, o la ronda está cerrada).
+  Future<bool> submitAnswer(String code, int round, String text);
+
+  /// Largo máximo de una respuesta (dos palabras con Doble).
+  static const maxAnswerLength = 60;
 
   /// Solo el líder (o cualquiera, si la partida tiene más de 2 horas).
   Future<void> deleteGame(String code);
