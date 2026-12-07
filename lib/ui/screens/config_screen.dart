@@ -92,6 +92,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 _Steps(current: _step),
                 Expanded(
                   child: SingleChildScrollView(
+                    // Cada paso empieza desde arriba (sin la posición del anterior).
+                    key: ValueKey(_step),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     child: switch (_step) {
                       1 => _playersStep(state),
@@ -223,9 +225,30 @@ class _ConfigScreenState extends State<ConfigScreen> {
     );
   }
 
-  // ── Paso 2: tiempos y tipografía ──
+  // ── Paso 2: dificultad, tiempos y tipografía ──
 
-  Widget _timesStep(GameConfig cfg) => Row(
+  Widget _timesStep(GameConfig cfg) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _header('DIFICULTAD'),
+          Row(children: [
+            for (final d in Difficulty.values) ...[
+              if (d != Difficulty.values.first) const SizedBox(width: 8),
+              Expanded(
+                child: _DifficultyOption(
+                  difficulty: d,
+                  selected: cfg.difficulty == d,
+                  onTap: () => _setConfig((c) => c.copyWith(difficulty: d)),
+                ),
+              ),
+            ],
+          ]),
+          const SizedBox(height: 10),
+          _timesAndFont(cfg),
+        ],
+      );
+
+  Widget _timesAndFont(GameConfig cfg) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
@@ -307,7 +330,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                   physics: const NeverScrollableScrollPhysics(),
                   mainAxisSpacing: 7,
                   crossAxisSpacing: 7,
-                  childAspectRatio: 1.9,
+                  childAspectRatio: 2.7,
                   children: [
                     for (final f in CardFont.values)
                       _FontOption(
@@ -446,6 +469,55 @@ class _Steps extends StatelessWidget {
   }
 }
 
+/// Mismos textos y colores que el selector del juego HTML.
+({String label, String description, Color color}) _difficultyInfo(Difficulty d) => switch (d) {
+      Difficulty.easy => (label: 'FÁCIL', description: 'Solo letras', color: Palette.green),
+      Difficulty.normal => (label: 'NORMAL', description: 'Hasta 1 efecto', color: Palette.gold),
+      Difficulty.hard => (label: 'DIFÍCIL', description: 'Hasta 2 efectos', color: const Color(0xE6FF8C00)),
+      Difficulty.extreme => (label: 'EXTREMO', description: 'Hasta 3 efectos', color: const Color(0xE6EF4444)),
+    };
+
+class _DifficultyOption extends StatelessWidget {
+  const _DifficultyOption({required this.difficulty, required this.selected, required this.onTap});
+
+  final Difficulty difficulty;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final info = _difficultyInfo(difficulty);
+    return Material(
+      color: selected ? Palette.gold.withValues(alpha: .07) : Palette.white(.03),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(11),
+        side: BorderSide(color: selected ? Palette.gold : Palette.white(.1)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+          child: Column(children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text('${difficulty.cardCount}', style: txt(20, color: info.color, bold: true, height: 1)),
+                const SizedBox(width: 6),
+                Text(info.label, style: txt(10, color: info.color, bold: true, spacing: 1)),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(info.description, style: txt(8, color: Palette.white(.4))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class _FontOption extends StatelessWidget {
   const _FontOption({required this.font, required this.selected, required this.onTap});
 
@@ -466,7 +538,7 @@ class _FontOption extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text('AaÑ', style: txt(24, bold: true, height: 1, family: cardFontFamily(font))),
+              Text('AaÑ', style: txt(20, bold: true, height: 1, family: cardFontFamily(font))),
               const SizedBox(height: 2),
               Text(cardFontLabel(font),
                   style: txt(9, color: selected ? Palette.gold : Palette.white(.3))),

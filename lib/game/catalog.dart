@@ -2,13 +2,13 @@
 // Copiados del juego HTML (letras-v6) para que el mazo se comporte igual.
 
 /// Cuántas cartas de cada letra hay por color (azul y rojo).
-/// Total: 114 por color, 228 cartas de letra.
+/// Total: 120 por color, 240 cartas de letra.
 ///
-/// Ojo: la R no está, igual que en el juego HTML. Pendiente de confirmar si es
-/// intencional.
+/// La R no estaba en el juego HTML; se agregó con la misma cantidad que I, D,
+/// L y C.
 const Map<String, int> letterFrequencies = {
   'E': 15, 'A': 11, 'O': 9, 'S': 8, 'N': 7, //
-  'I': 6, 'D': 6, 'L': 6, 'C': 6, 'T': 5, 'U': 4, //
+  'I': 6, 'R': 6, 'D': 6, 'L': 6, 'C': 6, 'T': 5, 'U': 4, //
   'M': 3, 'P': 3, 'B': 3, 'G': 3, 'V': 3, //
   'F': 2, 'H': 2, 'J': 2, 'Q': 2, 'Y': 2, 'Z': 2, //
   'Ñ': 1, 'X': 1, 'K': 1, 'W': 1,

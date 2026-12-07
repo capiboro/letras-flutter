@@ -13,26 +13,27 @@ void main() {
       buildDeck(config: cfg ?? config, mode: mode, cardCount: cardCount, random: Random(seed));
 
   group('letras', () {
-    test('114 por color, igual que el juego HTML', () {
-      expect(letterFrequencies.values.fold<int>(0, (a, b) => a + b), 114);
+    test('120 por color: las 114 del juego HTML más 6 R', () {
+      expect(letterFrequencies.values.fold<int>(0, (a, b) => a + b), 120);
     });
 
-    test('la R no está (igual que el HTML; pendiente de confirmar)', () {
-      expect(letterFrequencies.containsKey('R'), isFalse);
+    test('la R está, con tantas cartas como I, D, L y C', () {
+      expect(letterFrequencies['R'], 6);
+      expect(letterFrequencies['I'], 6);
     });
   });
 
   group('buildDeck', () {
     test('con 2 cartas por mano no hay efectos', () {
       final deck = deckFor(2);
-      expect(deck, hasLength(228));
+      expect(deck, hasLength(240));
       expect(deck.whereType<EffectCard>(), isEmpty);
     });
 
     test('con 4 cartas por mano agrega 12 % por espacio de efecto', () {
       final deck = deckFor(4);
-      expect(deck.whereType<LetterCard>(), hasLength(228));
-      expect(deck.whereType<EffectCard>(), hasLength((228 * 2 * 0.12).round()));
+      expect(deck.whereType<LetterCard>(), hasLength(240));
+      expect(deck.whereType<EffectCard>(), hasLength((240 * 2 * 0.12).round()));
     });
 
     test('en Competencia no hay Duelo', () {
@@ -54,7 +55,7 @@ void main() {
       final none = GameConfig(effects: {
         for (final e in Effect.values) e: EffectSetting(active: false, points: 1),
       });
-      expect(deckFor(10, cfg: none), hasLength(228));
+      expect(deckFor(10, cfg: none), hasLength(240));
     });
 
     test('misma semilla, mismo mazo', () {
@@ -125,7 +126,7 @@ void main() {
         rounds++;
       }
       expect(drawHand(deck, cardCount: 4, random: random), isNull);
-      expect(rounds, inInclusiveRange(100, 114));
+      expect(rounds, inInclusiveRange(100, 120));
     });
   });
 

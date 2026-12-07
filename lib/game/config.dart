@@ -2,6 +2,21 @@ import 'catalog.dart';
 
 enum CardFont { georgia, sans, mono, times }
 
+/// Cuántos efectos puede traer cada mano, además de la letra azul y la roja.
+enum Difficulty {
+  easy(0),
+  normal(1),
+  hard(2),
+  extreme(3);
+
+  const Difficulty(this.maxEffects);
+
+  final int maxEffects;
+
+  /// Cartas por mano: azul + roja + efectos.
+  int get cardCount => 2 + maxEffects;
+}
+
 class EffectSetting {
   const EffectSetting({required this.active, required this.points});
 
@@ -32,6 +47,7 @@ class GameConfig {
     int timeMax = 5,
     int timeBomb = 3,
     CardFont font = CardFont.georgia,
+    Difficulty difficulty = Difficulty.normal,
     int roundLimit = 0,
     Map<Effect, EffectSetting>? effects,
   }) {
@@ -41,6 +57,7 @@ class GameConfig {
       timeMax: t,
       timeBomb: b,
       font: font,
+      difficulty: difficulty,
       roundLimit: roundLimit < 0 ? 0 : roundLimit,
       effects: Map.unmodifiable({
         for (final e in Effect.values)
@@ -54,6 +71,7 @@ class GameConfig {
     required this.timeMax,
     required this.timeBomb,
     required this.font,
+    required this.difficulty,
     required this.roundLimit,
     required this.effects,
   });
@@ -64,6 +82,7 @@ class GameConfig {
   /// Segundos por turno cuando sale la carta Bomba. Nunca mayor que [timeMax].
   final int timeBomb;
   final CardFont font;
+  final Difficulty difficulty;
 
   /// Máximo de rondas; 0 = sin límite (se juega hasta que se acaba el mazo).
   final int roundLimit;
@@ -86,6 +105,7 @@ class GameConfig {
     int? timeMax,
     int? timeBomb,
     CardFont? font,
+    Difficulty? difficulty,
     int? roundLimit,
     Map<Effect, EffectSetting>? effects,
   }) =>
@@ -93,6 +113,7 @@ class GameConfig {
         timeMax: timeMax ?? this.timeMax,
         timeBomb: timeBomb ?? this.timeBomb,
         font: font ?? this.font,
+        difficulty: difficulty ?? this.difficulty,
         roundLimit: roundLimit ?? this.roundLimit,
         effects: effects ?? this.effects,
       );
@@ -104,6 +125,7 @@ class GameConfig {
         'timeMax': timeMax,
         'timeBomb': timeBomb,
         'font': font.name,
+        'difficulty': difficulty.name,
         'roundLimit': roundLimit,
         'effects': {
           for (final e in Effect.values)
@@ -117,6 +139,7 @@ class GameConfig {
       timeMax: (json['timeMax'] as num?)?.toInt() ?? 5,
       timeBomb: (json['timeBomb'] as num?)?.toInt() ?? 3,
       font: CardFont.values.asNameMap()[json['font']] ?? CardFont.georgia,
+      difficulty: Difficulty.values.asNameMap()[json['difficulty']] ?? Difficulty.normal,
       roundLimit: (json['roundLimit'] as num?)?.toInt() ?? 0,
       effects: {
         for (final e in Effect.values)

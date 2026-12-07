@@ -53,6 +53,14 @@ void main() {
     }
   });
 
+  test('la dificultad se guarda; si falta, es Normal', () {
+    final hard = lobby(config: GameConfig(difficulty: Difficulty.extreme));
+    expect(reload(hard).config.difficulty, Difficulty.extreme);
+    final json = jsonDecode(jsonEncode(lobby().toJson())) as Map<String, dynamic>;
+    (json['config'] as Map).remove('difficulty');
+    expect(GameState.fromJson(json).config.difficulty, Difficulty.normal);
+  });
+
   test('tolera una lista que Firebase devuelve como mapa', () {
     final json = jsonDecode(jsonEncode(lobby().toJson())) as Map<String, dynamic>;
     final list = json['players'] as List;

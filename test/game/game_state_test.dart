@@ -75,7 +75,8 @@ void main() {
       final s = started(players: 4);
       expect(s.phase, Phase.waitingToDraw);
       expect(s.round, 0);
-      expect(s.deck, hasLength(228 + 55));
+      // Dificultad Normal (por defecto): 1 espacio de efecto, aunque haya 4 jugadores.
+      expect(s.deck, hasLength(240 + (240 * 0.12).round()));
       expect(s.scores, {'p0': 0, 'p1': 0, 'p2': 0, 'p3': 0});
     });
 
@@ -97,7 +98,7 @@ void main() {
       expect(s.round, 1);
       expect(s.hand, hasLength(2));
       expect(s.timerStartedAt, isNull);
-      expect(s.deck, hasLength(228 - 2));
+      expect(s.deck, hasLength(240 - 2));
 
       s = s.reveal(t0);
       expect(s.phase, Phase.playerTurn);
@@ -257,12 +258,13 @@ void main() {
     });
 
     test('sin límite se juega hasta agotar el mazo', () {
-      var s = started(players: 2);
+      // Fácil: solo letras, sin Duelo.
+      var s = started(players: 2, config: GameConfig(difficulty: Difficulty.easy));
       final random = Random(2);
       while (s.hasMoreRounds) {
         s = s.draw(random).reveal(t0).judge(correct: true, now: t0).judge(correct: false, now: t0);
       }
-      expect(s.round, inInclusiveRange(100, 114));
+      expect(s.round, inInclusiveRange(100, 120));
       expect(s.scoreOf('p0'), s.round);
     });
 
@@ -285,8 +287,8 @@ void main() {
       expect(again.round, 0);
       expect(again.history, isEmpty);
       expect(again.hand, isEmpty);
-      // Mazo completo otra vez: 228 letras + 27 efectos (3 jugadores = 1 espacio de efecto).
-      expect(again.deck, hasLength(228 + (228 * 0.12).round()));
+      // Mazo completo otra vez: 240 letras + 29 efectos (Normal = 1 espacio de efecto).
+      expect(again.deck, hasLength(240 + (240 * 0.12).round()));
     });
 
     test('revancha con otras reglas vuelve a la configuración', () {
@@ -319,9 +321,26 @@ void main() {
       expect(r.secondsLeft(t0 + 9000), 0);
     });
 
-    test('cartas por mano: una por jugador, mínimo 2', () {
-      expect(lobby(players: 0).cardCount, 2);
-      expect(lobby(players: 7).cardCount, 7);
+    test('cartas por mano: según la dificultad, no según los jugadores', () {
+      expect(lobby(players: 7).cardCount, 3); // Normal, por defecto
+      expect(lobby(players: 2).cardCount, 3);
+      expect(Difficulty.values.map((d) => lobby(config: GameConfig(difficulty: d)).cardCount),
+          [2, 3, 4, 5]);
+    });
+
+    test('la dificultad decide cuántos efectos trae cada mano', () {
+      for (final d in Difficulty.values) {
+        var s = started(config: GameConfig(difficulty: d));
+        final random = Random(5);
+        final sizes = <int>{};
+        for (var i = 0; i < 40; i++) {
+          s = s.draw(random);
+          sizes.add(s.hand.length);
+          s = s.finish().rematch(random); // mano nueva desde un mazo completo
+        }
+        expect(sizes.reduce(max), d.cardCount, reason: '$d');
+        expect(sizes.reduce(min), 2, reason: '$d');
+      }
     });
   });
 

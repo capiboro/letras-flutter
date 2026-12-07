@@ -164,8 +164,8 @@ class GameState {
 
   // ── Consultas ──
 
-  /// Cartas por mano: una por jugador, mínimo 2.
-  int get cardCount => max(minPlayers, players.length);
+  /// Cartas por mano, según la dificultad (antes era una por jugador).
+  int get cardCount => config.difficulty.cardCount;
 
   bool get roundLimitReached =>
       config.roundLimit > 0 && round >= config.roundLimit;
