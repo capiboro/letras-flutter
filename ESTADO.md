@@ -10,10 +10,10 @@
 | 2. Modelo del juego con pruebas (`lib/game/`) | Hecho |
 | 3. Firebase y reglas de seguridad (`lib/online/`, `firebase/`) | Hecho; reglas de transición publicadas |
 | 4. Pantallas (`lib/ui/`, `lib/app.dart`) | Hecho y probado: Normal en celular Android contra Firebase real; Normal y Competencia (3 ventanas) en web contra emuladores |
-| 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; 9 commits locales aún sin subir |
+| 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; versión 2 publicada el 2026-12-07 |
 | 6. Modo Escrito, vista para TV y aviso de versión | Hecho en local, con pruebas; falta probarlo en dispositivos reales |
 
-## Avances del 2026-12-07 (tarde), aún sin subir a GitHub
+## Avances del 2026-12-07 (tarde), publicados
 
 - **Mazo con R** (6 cartas por color) y **selector de dificultad** de vuelta: decide cuántos
   efectos trae cada mano (2 a 5). El paso 2 de configuración se llama ahora "Reglas".
@@ -28,8 +28,9 @@
   avisa si hay una versión mayor y ACTUALIZAR abre la descarga.
 - Verificado al cierre: `flutter analyze` sin observaciones, `flutter test` 137 OK,
   reglas de Firebase 76 OK.
-- **Ojo al subir:** las reglas nuevas (`answers/`) hay que publicarlas en Firebase antes de
-  jugar el modo Escrito contra la base real.
+- Publicado: push a `main` (la ejecución de GitHub Actions terminó bien; APK número 2) y
+  `database.rules.transicion.json` publicada en Firebase con `answers/`. Antes se respaldaron
+  las reglas anteriores, que eran idénticas a la versión de transición de `c5c7667`.
 
 ## Paso 5 (2026-12-07)
 
@@ -76,7 +77,6 @@
 
 ## Pendientes y decisiones
 
-- Subir los commits locales (`git push`): eso dispara la publicación de la APK y la web.
 - Probar el modo Escrito y la vista para TV en dispositivos reales.
 - Cuando se retire el juego HTML: publicar `firebase/database.rules.json` (las reglas finales).
 
