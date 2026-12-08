@@ -10,8 +10,8 @@
 | 2. Modelo del juego con pruebas (`lib/game/`) | Hecho |
 | 3. Firebase y reglas de seguridad (`lib/online/`, `firebase/`) | Hecho; reglas de transición publicadas |
 | 4. Pantallas (`lib/ui/`, `lib/app.dart`) | Hecho y probado: Normal en celular Android contra Firebase real; Normal y Competencia (3 ventanas) en web contra emuladores |
-| 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; versión 2 publicada el 2026-12-07 |
-| 6. Modo Escrito, vista para TV y aviso de versión | Hecho en local, con pruebas; falta probarlo en dispositivos reales |
+| 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; versión 3 publicada el 2026-12-07 |
+| 6. Modo Escrito, vista para TV y aviso de versión | Hecho y publicado, con pruebas; falta probarlo en dispositivos reales |
 
 ## Avances del 2026-12-07 (tarde), publicados
 
@@ -31,6 +31,9 @@
 - Publicado: push a `main` (la ejecución de GitHub Actions terminó bien; APK número 2) y
   `database.rules.transicion.json` publicada en Firebase con `answers/`. Antes se respaldaron
   las reglas anteriores, que eran idénticas a la versión de transición de `c5c7667`.
+- Versión 3 (2026-12-07): las acciones del flujo pasaron a Node 24 (checkout v7, setup-java v6,
+  upload-artifact v7, upload-pages-artifact v5, deploy-pages v5), porque GitHub dejó Node 20
+  en desuso. La ejecución terminó bien y sin ese aviso; `apk.json` indica `"build": 3`.
 
 ## Paso 5 (2026-12-07)
 
