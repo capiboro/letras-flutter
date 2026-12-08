@@ -35,6 +35,17 @@
   upload-artifact v7, upload-pages-artifact v5, deploy-pages v5), porque GitHub dejó Node 20
   en desuso. La ejecución terminó bien y sin ese aviso; `apk.json` indica `"build": 3`.
 
+## Correcciones del 2026-12-07 (noche), sin subir
+
+- **Partidas abandonadas:** la "limpieza de 2 horas" no existía (nadie puede listar las
+  partidas para borrarlas). Ahora cada celular anota las partidas que crea (`hostedCodes`) y,
+  al volver al inicio, borra las que ya no puede retomar, con sus respuestas. Quedan sin
+  borrar solo las de líderes que no vuelven a abrir la app, y las anteriores a este cambio.
+- **`analytics/` y `feedback/`:** solo aceptan los campos conocidos (formato del juego nuevo y
+  del HTML), con tipo y largo acotados. `test/online/rules_fields_test.dart` avisa si la app
+  envía un campo que las reglas rechazarían. No se puede limitar la cantidad de registros.
+- Verificado: `flutter test` 150 OK, reglas 86 OK. Falta publicar las reglas y la app.
+
 ## Paso 5 (2026-12-07)
 
 - Repositorio **nuevo** (Boris lo decidió); `letras-juego` sigue con el HTML.

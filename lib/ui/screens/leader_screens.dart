@@ -95,6 +95,7 @@ class _ModeScreenState extends State<ModeScreen> {
           random: services.random,
           dictionary: services.dictionary);
       services.leaderCode = session.code;
+      await services.rememberHosted(session.code);
       if (!mounted) return;
       await Navigator.pushAndRemoveUntil(
         context,
@@ -284,7 +285,8 @@ Future<void> closeSession(BuildContext context, HostSession session) async {
   try {
     await session.close();
   } catch (_) {
-    // Si no hay conexión, la limpieza de 2 horas la borrará igual.
+    // Si no hay conexión, se borra al volver a abrir el inicio
+    // (AppServices.cleanUpHostedGames).
   }
   if (context.mounted) backToStart(context);
 }

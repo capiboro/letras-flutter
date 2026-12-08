@@ -68,6 +68,15 @@ class GameRecord {
   }
 }
 
+/// Lo que se guarda en `feedback/` (las reglas de Firebase aceptan solo
+/// estos campos).
+Map<String, Object> feedbackRecord({required String name, required String text}) => {
+      'name': name,
+      'text': text,
+      'date': DateTime.now().toUtc().toIso8601String(),
+      'app': 'flutter',
+    };
+
 /// Lee `answers/{código}` (modo Escrito): la última respuesta de cada jugador.
 Map<String, WrittenAnswer> parseAnswers(Object? raw) => {
       if (raw is Map)
@@ -126,7 +135,9 @@ abstract interface class GameBackend {
   /// Largo máximo de una respuesta (dos palabras con Doble).
   static const maxAnswerLength = 60;
 
-  /// Solo el líder (o cualquiera, si la partida tiene más de 2 horas).
+  /// Borra la partida y sus respuestas. Solo el líder (las reglas también
+  /// dejan a cualquiera si tiene más de 2 horas, pero la app no lo usa).
+  /// Si la partida ya no existe, borra las respuestas que hayan quedado.
   Future<void> deleteGame(String code);
 
   /// Comentario desde la pantalla "Comentarios". Nadie puede leerlos desde

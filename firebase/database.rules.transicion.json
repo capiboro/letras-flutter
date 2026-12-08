@@ -55,12 +55,44 @@
     "feedback": {
       "$id": {
         ".write": "!data.exists()",
-        ".validate": "newData.child('text').isString() && newData.child('text').val().length <= 2000"
+        ".validate": "newData.hasChildren(['text'])",
+        "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 2000" },
+        "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "date": { ".validate": "newData.isString() && newData.val().length <= 30" },
+        "device": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "app": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "$other": { ".validate": false }
       }
     },
     "analytics": {
       "$id": {
-        ".write": "!data.exists()"
+        ".write": "!data.exists()",
+        ".validate": "newData.hasChildren(['date', 'mode', 'players', 'rounds'])",
+        "date": { ".validate": "newData.isString() && newData.val().length <= 30" },
+        "mode": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "leader": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "players": { ".validate": "newData.isNumber()" },
+        "rounds": { ".validate": "newData.isNumber()" },
+        "durationMin": { ".validate": "newData.isNumber()" },
+        "winner": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "scores": {
+          "$k": {
+            ".validate": "$k.length <= 40 && (newData.isNumber() || newData.hasChildren(['name', 'score']))",
+            "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "score": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "activeEffects": {
+          "$i": { ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.isString() && newData.val().length <= 30" }
+        },
+        "difficulty": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "timeMax": { ".validate": "newData.isNumber()" },
+        "writeTime": { ".validate": "newData.isNumber()" },
+        "scoring": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "device": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "app": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "$other": { ".validate": false }
       }
     }
   }

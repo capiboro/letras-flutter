@@ -101,7 +101,8 @@ void main() {
   testWidgets('el líder crea una partida Normal, juega una ronda y termina', (tester) async {
     usePhone(tester);
     final server = MemoryServer();
-    await tester.pumpWidget(LetrasApp(services: await services(server, 'lider')));
+    final app = await services(server, 'lider');
+    await tester.pumpWidget(LetrasApp(services: app));
     await settle(tester);
     expect(find.text('EL JUEGO DE CARTAS'), findsOneWidget);
     await snap('01_inicio');
@@ -115,6 +116,7 @@ void main() {
 
     // Paso 1: jugadores.
     expect(find.text('CÓDIGO DE SESIÓN'), findsOneWidget);
+    expect(app.hostedCodes, [server.codes.single], reason: 'queda anotada para borrarla después');
     for (final name in ['Ana', 'Beto', 'Caro']) {
       await tester.enterText(find.byType(TextField), name);
       await tapText(tester, '+');

@@ -49,11 +49,32 @@ class AppServices {
 
   static const _leaderCode = 'leaderCode';
   static const _leaderName = 'leaderName';
+  static const _hostedCodes = 'hostedCodes';
   static const _playerName = 'playerName';
 
   String? get leaderCode => prefs.getString(_leaderCode);
   set leaderCode(String? code) =>
       code == null ? prefs.remove(_leaderCode) : prefs.setString(_leaderCode, code);
+
+  /// Partidas creadas en este celular que pueden seguir en el servidor.
+  List<String> get hostedCodes => prefs.getStringList(_hostedCodes) ?? const [];
+
+  /// Anota una partida recién creada, para poder borrarla aunque el líder
+  /// salga sin cerrarla.
+  Future<void> rememberHosted(String code) =>
+      prefs.setStringList(_hostedCodes, {...hostedCodes, code}.toList());
+
+  /// Borra del servidor las partidas de este celular que ya no se pueden
+  /// retomar: todas menos la de [leaderCode]. Lo que falle (sin conexión)
+  /// se reintenta la próxima vez.
+  Future<void> cleanUpHostedGames() async {
+    final keep = leaderCode;
+    final stale = hostedCodes.where((c) => c != keep).toList();
+    if (stale.isEmpty) return;
+    final done = await HostSession.deleteAbandoned(backend, stale);
+    // Se relee la lista: mientras tanto pudo crearse otra partida.
+    await prefs.setStringList(_hostedCodes, hostedCodes.where((c) => !done.contains(c)).toList());
+  }
 
   String get lastLeaderName => prefs.getString(_leaderName) ?? '';
   set lastLeaderName(String v) => prefs.setString(_leaderName, v);

@@ -421,6 +421,52 @@ void main() {
       expect(server.raw(h.code), isNull);
     });
 
+    group('partidas abandonadas', () {
+      test('borra las propias, con sus respuestas, y avisa a los jugadores', () async {
+        final h = await host();
+        final a = await guest(h, 'alice', 'Alice');
+        await settle();
+        server.seedAnswer(h.code, 'alice', {'round': 1, 'text': 'PATO', 'at': t0});
+        await h.dispose(); // el líder salió sin cerrar
+
+        final done = await HostSession.deleteAbandoned(server.client('leader'), [h.code]);
+        await settle();
+        expect(done, {h.code});
+        expect(server.raw(h.code), isNull);
+        expect(server.hasAnswers(h.code), isFalse);
+        expect(a.leaderLeft.value, isTrue);
+      });
+
+      test('si la partida ya no está, borra las respuestas que quedaron', () async {
+        final h = await host();
+        server.seedAnswer(h.code, 'alice', {'round': 1, 'text': 'PATO', 'at': t0});
+        await h.dispose();
+        server.dropGameKeepingAnswers(h.code);
+
+        expect(await HostSession.deleteAbandoned(server.client('leader'), [h.code]), {h.code});
+        expect(server.hasAnswers(h.code), isFalse);
+      });
+
+      test('no toca un código que ahora es de otro líder', () async {
+        final h = await HostSession.create(
+            backend: server.client('otro'), mode: GameMode.normal, leaderName: 'Otro', random: Random(1));
+        expect(await HostSession.deleteAbandoned(server.client('leader'), [h.code]), {h.code},
+            reason: 'ya no hay que revisarlo');
+        expect(server.raw(h.code), isNotNull);
+      });
+
+      test('sin conexión, lo deja para la próxima', () async {
+        final h = await host();
+        await h.dispose();
+        server.failWrites = true;
+        expect(await HostSession.deleteAbandoned(server.client('leader'), [h.code]), isEmpty);
+        expect(server.raw(h.code), isNotNull);
+        server.failWrites = false;
+        expect(await HostSession.deleteAbandoned(server.client('leader'), [h.code]), {h.code});
+        expect(server.raw(h.code), isNull);
+      });
+    });
+
     test('un jugador no puede modificar el estado aunque lo intente', () async {
       final h = await host();
       final alice = server.client('alice');

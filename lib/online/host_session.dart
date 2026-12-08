@@ -35,8 +35,8 @@ class HostSession {
   /// Último error al guardar (sin conexión, permiso denegado…), o `null`.
   final ValueNotifier<Object?> saveError = ValueNotifier(null);
 
-  /// Pasa a `true` si alguien borró la partida (por ejemplo, la limpieza de
-  /// partidas de más de 2 horas).
+  /// Pasa a `true` si alguien borró la partida (por ejemplo, el mismo líder
+  /// desde otra pantalla, o la limpieza de [deleteAbandoned]).
   final ValueNotifier<bool> closed = ValueNotifier(false);
 
   /// Modo Escrito: respuestas recibidas (la pantalla muestra quiénes ya
@@ -168,6 +168,30 @@ class HostSession {
   Future<void> close() async {
     await dispose();
     await backend.deleteGame(code);
+  }
+
+  /// Borra del servidor las partidas de [codes] que este celular creó y ya no
+  /// va a retomar: el líder salió sin cerrarlas, se cortó la conexión al
+  /// cerrar, o creó otra encima. Sin esto quedarían para siempre en Firebase,
+  /// porque nadie más puede listarlas para borrarlas.
+  ///
+  /// Devuelve los códigos que ya no hay que revisar. Los que fallaron (por
+  /// ejemplo, sin conexión) no van, y se reintentan la próxima vez.
+  static Future<Set<String>> deleteAbandoned(GameBackend backend, Iterable<String> codes) async {
+    final done = <String>{};
+    for (final code in codes) {
+      try {
+        final record = await backend.fetch(code);
+        // Si ahora es de otro líder, el código se reutilizó: no se toca.
+        if (record == null || record.leaderId == backend.userId) {
+          await backend.deleteGame(code);
+        }
+        done.add(code);
+      } catch (_) {
+        // Se reintenta la próxima vez.
+      }
+    }
+    return done;
   }
 
   /// Deja de escuchar sin borrar la partida (se puede retomar con [resume]).

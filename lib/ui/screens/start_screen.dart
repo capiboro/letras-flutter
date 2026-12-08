@@ -30,7 +30,7 @@ class _StartScreenState extends State<StartScreen> with RouteAware {
     if (route is ModalRoute<void>) routeObserver.subscribe(this, route);
     if (!_checked) {
       _checked = true;
-      _checkResume();
+      _onShown();
       Services.of(context).updateCheck().then((u) {
         if (mounted && u != null) setState(() => _update = u);
       });
@@ -46,7 +46,14 @@ class _StartScreenState extends State<StartScreen> with RouteAware {
 
   /// Al volver al inicio (por ejemplo, el líder salió sin cerrar la partida).
   @override
-  void didPopNext() => _checkResume();
+  void didPopNext() => _onShown();
+
+  /// Ofrece retomar la partida del líder y borra las que quedaron abandonadas.
+  Future<void> _onShown() async {
+    final services = Services.of(context);
+    await _checkResume();
+    await services.cleanUpHostedGames();
+  }
 
   /// Si este celular era líder de una partida que sigue abierta, ofrece retomarla.
   Future<void> _checkResume() async {

@@ -14,7 +14,7 @@ class MemoryServer {
   bool failWrites = false;
 
   final _games = <String, Map<String, dynamic>>{};
-  final feedback = <Map<String, String>>[];
+  final feedback = <Map<String, Object>>[];
   final analytics = <Map<String, dynamic>>[];
   final _watchers = <String, Set<StreamController<GameRecord?>>>{};
 
@@ -54,6 +54,18 @@ class MemoryServer {
       });
     }
   }
+
+  /// Simula que la partida se borró pero sus respuestas quedaron.
+  void dropGameKeepingAnswers(String code) {
+    _games.remove(code);
+    _changed(code);
+  }
+
+  /// Simula respuestas guardadas (sin pasar por las reglas).
+  void seedAnswer(String code, String uid, Map<String, dynamic> answer) =>
+      (_answers[code] ??= {})[uid] = answer;
+
+  bool hasAnswers(String code) => _answers.containsKey(code);
 
   Never _denied() => throw StateError('permission_denied');
 
@@ -187,7 +199,7 @@ class MemoryBackend implements GameBackend {
   @override
   Future<void> sendFeedback({required String name, required String text}) async {
     server._checkWritable();
-    server.feedback.add({'name': name, 'text': text});
+    server.feedback.add(feedbackRecord(name: name, text: text));
   }
 
   @override
@@ -199,6 +211,11 @@ class MemoryBackend implements GameBackend {
   @override
   Future<void> deleteGame(String code) async {
     server._checkWritable();
+    if (!server._games.containsKey(code)) {
+      // Como en Firebase: si la partida ya no existe, cualquiera borra sus respuestas.
+      server._answers.remove(code);
+      return;
+    }
     if (_game(code)['leader'] != userId) server._denied();
     server._games.remove(code);
     server._answers.remove(code);

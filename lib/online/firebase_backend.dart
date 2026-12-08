@@ -141,17 +141,18 @@ class FirebaseBackend implements GameBackend {
   @override
   Future<void> deleteGame(String code) async {
     await _db.ref('answers/$code').remove();
-    await _game(code).remove();
+    try {
+      await _game(code).remove();
+    } on FirebaseException catch (e) {
+      // Las reglas no dejan borrar una partida que ya no existe: entonces no
+      // queda nada que borrar.
+      if (!_isPermissionDenied(e) || (await _game(code).get()).exists) rethrow;
+    }
   }
 
   @override
   Future<void> sendFeedback({required String name, required String text}) =>
-      _db.ref('feedback').push().set({
-        'name': name,
-        'text': text,
-        'date': DateTime.now().toUtc().toIso8601String(),
-        'app': 'flutter',
-      });
+      _db.ref('feedback').push().set(feedbackRecord(name: name, text: text));
 
   @override
   Future<void> saveAnalytics(Map<String, Object?> summary) =>

@@ -276,6 +276,14 @@ for (const [i, { name, file, legacyOpen }] of ruleSets.entries()) {
         await assertFails(db('mallory').ref('games/ABCD').remove());
       });
 
+      // FirebaseBackend.deleteGame cuenta con esto: si la partida ya no está,
+      // borra las respuestas que quedaron y tolera este rechazo.
+      test('borrar una partida que ya no existe se rechaza; sus respuestas sí se borran', async () => {
+        await seed('answers/ABCD/alice', { round: 1, text: 'PATO', at: Date.now() });
+        await assertSucceeds(db('leader').ref('answers/ABCD').remove());
+        await assertFails(db('leader').ref('games/ABCD').remove());
+      });
+
       test('cualquiera borra una de más de 2 horas, pero no la modifica', async () => {
         await seedGame(state(), { createdAt: Date.now() - 3 * HOURS });
         await assertFails(db('mallory').ref('games/ABCD/state').set(state({ phase: 'ended' })));
@@ -284,21 +292,94 @@ for (const [i, { name, file, legacyOpen }] of ruleSets.entries()) {
     });
 
     describe('comentarios y estadísticas', () => {
-      test('se pueden agregar, pero no leer ni modificar', async () => {
-        await assertSucceeds(db('alice').ref('feedback').push({ text: 'Buen juego' }));
-        await assertSucceeds(db('alice').ref('analytics').push({ rounds: 5 }));
-        await seed('feedback/x1', { text: 'original' });
+      // Lo que envía cada juego, tal cual (HostSession._saveAnalytics,
+      // FirebaseBackend.sendFeedback y el index.html del juego HTML).
+      const flutterFeedback = { name: 'Boris', text: 'Buen juego', date: '2026-12-07T23:00:00.000Z', app: 'flutter' };
+      const htmlFeedback = { name: 'Anónimo', text: 'hola', date: '2026-12-07T23:00:00.000Z', device: 'mobile' };
+      const flutterAnalytics = (extra = {}) => ({
+        date: '2026-12-07T23:00:00.000Z',
+        mode: 'normal',
+        leader: 'Boris',
+        players: 2,
+        rounds: 7,
+        durationMin: 12,
+        winner: 'Ana',
+        scores: [{ name: 'Ana', score: 9 }, { name: 'Beto', score: 4 }],
+        activeEffects: ['bomb', 'reverse', 'double'],
+        difficulty: 'normal',
+        timeMax: 30,
+        device: 'android',
+        app: 'flutter',
+        ...extra,
+      });
+      const writingAnalytics = () => {
+        const { timeMax, ...rest } = flutterAnalytics({ mode: 'escrito', writeTime: 45, scoring: 'speed' });
+        return rest;
+      };
+      const htmlAnalytics = {
+        date: '2026-12-07T23:00:00.000Z',
+        mode: 'competencia',
+        leader: '—',
+        players: 3,
+        rounds: 10,
+        durationMin: 20,
+        winner: 'Ana',
+        scores: { Ana: 8, Beto: 3, Caro: 0 },
+        activeEffects: ['bomba', 'tema'],
+        timeMax: 30,
+        device: 'desktop',
+      };
+
+      test('se pueden agregar con el formato de la app, pero no leer ni modificar', async () => {
+        await assertSucceeds(db('alice').ref('feedback').push(flutterFeedback));
+        await assertSucceeds(db('alice').ref('analytics').push(flutterAnalytics()));
+        await assertSucceeds(db('alice').ref('analytics').push(writingAnalytics()));
+        await seed('feedback/x1', flutterFeedback);
         await assertFails(db('alice').ref('feedback/x1').set({ text: 'cambiado' }));
         await assertFails(db('alice').ref('feedback/x1').remove());
         await assertFails(db('alice').ref('feedback').get());
         await assertFails(db('alice').ref('analytics').get());
-        await assertFails(db('alice').ref('feedback').push({ text: 'x'.repeat(2001) }));
+      });
+
+      test('el formato del juego HTML también se acepta (con sesión)', async () => {
+        await assertSucceeds(db('alice').ref('feedback').push(htmlFeedback));
+        await assertSucceeds(db('alice').ref('analytics').push(htmlAnalytics));
+      });
+
+      test('los comentarios tienen forma y tamaño acotados', async () => {
+        const fb = (extra) => db('alice').ref('feedback').push({ ...flutterFeedback, ...extra });
+        await assertFails(fb({ text: 'x'.repeat(2001) }));
+        await assertFails(fb({ text: '' }));
+        await assertFails(db('alice').ref('feedback').push({ name: 'Boris' }));
+        await assertFails(fb({ name: 'x'.repeat(41) }));
+        await assertFails(fb({ date: 'x'.repeat(31) }));
+        await assertFails(fb({ extra: 'algo' }));
+        await assertFails(fb({ text: { anidado: 'no' } }));
+      });
+
+      test('las estadísticas tienen forma y tamaño acotados', async () => {
+        const an = (extra) => db('alice').ref('analytics').push(flutterAnalytics(extra));
+        await assertFails(an({ extra: 'algo' }));
+        await assertFails(an({ leader: 'x'.repeat(41) }));
+        await assertFails(an({ players: 'dos' }));
+        await assertFails(an({ scores: [{ name: 'Ana', score: 9, extra: 1 }] }));
+        await assertFails(an({ scores: { Ana: 'nueve' } }));
+        await assertFails(an({ scores: { ['x'.repeat(41)]: 1 } }));
+        await assertFails(an({ activeEffects: Array.from({ length: 101 }, () => 'bomb') }));
+        await assertFails(an({ activeEffects: ['x'.repeat(31)] }));
+        await assertFails(an({ activeEffects: { clave: 'bomb' } }));
+        await assertFails(db('alice').ref('analytics').push({ rounds: 3 }));
       });
 
       test(legacyOpen ? 'el juego HTML puede enviarlos sin sesión' : 'sin sesión no se puede', async () => {
         const assertLegacy = legacyOpen ? assertSucceeds : assertFails;
-        await assertLegacy(db(null).ref('feedback').push({ text: 'hola', name: 'Anónimo' }));
-        await assertLegacy(db(null).ref('analytics').push({ rounds: 3 }));
+        await assertLegacy(db(null).ref('feedback').push(htmlFeedback));
+        await assertLegacy(db(null).ref('analytics').push(htmlAnalytics));
+      });
+
+      test('sin sesión tampoco se aceptan datos fuera de formato', async () => {
+        await assertFails(db(null).ref('feedback').push({ text: 'x'.repeat(2001) }));
+        await assertFails(db(null).ref('analytics').push({ basura: 'x'.repeat(5000) }));
       });
     });
 

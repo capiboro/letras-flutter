@@ -13,8 +13,9 @@ Hay dos versiones de las reglas de la base de datos (Realtime Database):
 - Nadie puede listar las partidas: solo se lee una si se conoce el código.
 - Solo el líder modifica su partida. Los jugadores únicamente pueden pedir unirse y presionar el buzzer.
 - El buzzer acepta solo al primero de cada ronda, y solo a jugadores de esa partida.
-- Las partidas con más de 2 horas las puede borrar cualquiera (limpieza automática).
+- Las partidas con más de 2 horas las puede borrar cualquiera. La app no lo usa (nadie puede listar las partidas): cada celular anota las partidas que creó y, al volver al inicio, borra las que ya no puede retomar, con sus respuestas (`AppServices.cleanUpHostedGames`).
 - Los comentarios (`feedback`) y las estadísticas (`analytics`) se pueden enviar, pero nadie puede leerlos, cambiarlos ni borrarlos desde el juego. Se revisan desde la consola de Firebase.
+- Comentarios y estadísticas solo aceptan los campos conocidos, con tipo y largo acotados (el formato del juego nuevo y el del HTML). Si la app agrega un campo, hay que agregarlo también en las dos versiones de las reglas: `test/online/rules_fields_test.dart` falla si se olvida. Las reglas no pueden limitar cuántos registros se envían.
 
 ## Publicarlas
 
