@@ -10,7 +10,7 @@
 | 2. Modelo del juego con pruebas (`lib/game/`) | Hecho |
 | 3. Firebase y reglas de seguridad (`lib/online/`, `firebase/`) | Hecho; reglas de transición publicadas |
 | 4. Pantallas (`lib/ui/`, `lib/app.dart`) | Hecho y probado: Normal en celular Android contra Firebase real; Normal y Competencia (3 ventanas) en web contra emuladores |
-| 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; versión 3 publicada el 2026-12-07 |
+| 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; versión 4 publicada el 2026-12-08 |
 | 6. Modo Escrito, vista para TV y aviso de versión | Hecho y publicado, con pruebas; falta probarlo en dispositivos reales |
 
 ## Avances del 2026-12-07 (tarde), publicados
@@ -35,7 +35,7 @@
   upload-artifact v7, upload-pages-artifact v5, deploy-pages v5), porque GitHub dejó Node 20
   en desuso. La ejecución terminó bien y sin ese aviso; `apk.json` indica `"build": 3`.
 
-## Correcciones del 2026-12-07 (noche), sin subir
+## Correcciones del 2026-12-07 (noche), publicadas en la versión 4
 
 - **Partidas abandonadas:** la "limpieza de 2 horas" no existía (nadie puede listar las
   partidas para borrarlas). Ahora cada celular anota las partidas que crea (`hostedCodes`) y,
@@ -44,7 +44,11 @@
 - **`analytics/` y `feedback/`:** solo aceptan los campos conocidos (formato del juego nuevo y
   del HTML), con tipo y largo acotados. `test/online/rules_fields_test.dart` avisa si la app
   envía un campo que las reglas rechazarían. No se puede limitar la cantidad de registros.
-- Verificado: `flutter test` 150 OK, reglas 86 OK. Falta publicar las reglas y la app.
+- Verificado: `flutter test` 150 OK, reglas 90 OK (incluye el hueco que encontró la revisión
+  de seguridad: `scores` y `activeEffects` no aceptan un valor suelto).
+- 2026-12-08: reglas de transición publicadas en Firebase, APK número 4 publicada, y borradas
+  a mano las 4 partidas abandonadas que había (DCJN, MPBQ, QTET, W76T). Respaldos de las reglas
+  anteriores y de esas partidas en `C:\Users\khowl\letras-respaldos\2026-12-08\`.
 
 ## Paso 5 (2026-12-07)
 
