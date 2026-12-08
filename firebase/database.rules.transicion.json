@@ -76,6 +76,7 @@
         "durationMin": { ".validate": "newData.isNumber()" },
         "winner": { ".validate": "newData.isString() && newData.val().length <= 40" },
         "scores": {
+          ".validate": "newData.hasChildren()",
           "$k": {
             ".validate": "$k.length <= 40 && (newData.isNumber() || newData.hasChildren(['name', 'score']))",
             "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
@@ -84,6 +85,7 @@
           }
         },
         "activeEffects": {
+          ".validate": "newData.hasChildren()",
           "$i": { ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.isString() && newData.val().length <= 30" }
         },
         "difficulty": { ".validate": "newData.isString() && newData.val().length <= 20" },

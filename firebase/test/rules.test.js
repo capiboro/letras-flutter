@@ -341,9 +341,10 @@ for (const [i, { name, file, legacyOpen }] of ruleSets.entries()) {
         await assertFails(db('alice').ref('analytics').get());
       });
 
-      test('el formato del juego HTML también se acepta (con sesión)', async () => {
+      test(legacyOpen ? 'el formato del juego HTML también se acepta' : 'los puntajes solo como lista', async () => {
+        const assertLegacy = legacyOpen ? assertSucceeds : assertFails;
         await assertSucceeds(db('alice').ref('feedback').push(htmlFeedback));
-        await assertSucceeds(db('alice').ref('analytics').push(htmlAnalytics));
+        await assertLegacy(db('alice').ref('analytics').push(htmlAnalytics));
       });
 
       test('los comentarios tienen forma y tamaño acotados', async () => {
@@ -369,6 +370,26 @@ for (const [i, { name, file, legacyOpen }] of ruleSets.entries()) {
         await assertFails(an({ activeEffects: ['x'.repeat(31)] }));
         await assertFails(an({ activeEffects: { clave: 'bomb' } }));
         await assertFails(db('alice').ref('analytics').push({ rounds: 3 }));
+      });
+
+      test('las listas no se pueden reemplazar por un valor suelto', async () => {
+        const an = (extra) => db('alice').ref('analytics').push(flutterAnalytics(extra));
+        await assertFails(an({ scores: 'x'.repeat(5000) }));
+        await assertFails(an({ scores: 12345 }));
+        await assertFails(an({ activeEffects: 'x'.repeat(5000) }));
+        await assertFails(an({ activeEffects: true }));
+      });
+
+      test(legacyOpen ? 'puntajes por nombre (HTML): se aceptan' : 'puntajes: como mucho 100', async () => {
+        const many = Array.from({ length: 101 }, (_, i) => ({ name: `J${i}`, score: 1 }));
+        const an = (scores) => db('alice').ref('analytics').push(flutterAnalytics({ scores }));
+        if (legacyOpen) {
+          await assertSucceeds(an({ Ana: 3 }));
+        } else {
+          await assertFails(an(many));
+          await assertFails(an({ Ana: 3 }));
+          await assertSucceeds(an(many.slice(0, 100)));
+        }
       });
 
       test(legacyOpen ? 'el juego HTML puede enviarlos sin sesión' : 'sin sesión no se puede', async () => {
