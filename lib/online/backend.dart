@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
+
 import '../game/game.dart';
 
 /// Códigos de partida: 4 caracteres sin los que se confunden (0/O, 1/I/L).
@@ -102,6 +104,15 @@ abstract interface class GameBackend {
   /// Hora del servidor en ms, para que el reloj se vea igual en todos los
   /// celulares aunque tengan la hora mal.
   int now();
+
+  /// ¿Hay conexión con el servidor?
+  ///
+  /// Sin conexión, Firebase no da error al escribir: deja los cambios en
+  /// espera, los envía en orden cuando vuelve la conexión, y recién entonces
+  /// termina el `Future`. Por eso la falta de conexión se ve aquí y no como un
+  /// error al guardar. (Firebase cierra la conexión si nadie escucha nada; con
+  /// una partida abierta siempre hay alguien escuchando.)
+  ValueListenable<bool> get connected;
 
   /// Crea la partida. Devuelve `false` si el código ya está ocupado.
   Future<bool> createGame(String code, GameState state);

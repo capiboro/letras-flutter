@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../common.dart';
@@ -25,29 +27,41 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     super.dispose();
   }
 
+  /// Sin conexión, Firebase no da error: deja el envío en espera hasta que
+  /// vuelva. Pasado este tiempo se avisa, en vez de quedar "enviando".
+  static const sendWait = Duration(seconds: 10);
+
   Future<void> _send() async {
     final text = _text.text.trim();
     if (text.isEmpty || _busy) return;
     setState(() => _busy = true);
+    final sending = Services.of(context).backend.sendFeedback(
+          name: _name.text.trim().isEmpty ? 'Anónimo' : _name.text.trim(),
+          text: text,
+        );
+    String status;
+    var ok = false;
     try {
-      await Services.of(context).backend.sendFeedback(
-            name: _name.text.trim().isEmpty ? 'Anónimo' : _name.text.trim(),
-            text: text,
-          );
+      await sending.timeout(sendWait);
+      ok = true;
+      status = '✓ ¡Gracias por tu comentario!';
+    } on TimeoutException {
+      // Queda en espera: se envía solo si vuelve la conexión con la app
+      // abierta. No se borra el texto, por si hay que mandarlo de nuevo.
+      status = 'Sin conexión: se enviará cuando vuelva.';
+    } catch (_) {
+      status = 'Error al enviar. Intenta de nuevo.';
+    }
+    if (!mounted) return;
+    if (ok) {
       _name.clear();
       _text.clear();
-      setState(() {
-        _ok = true;
-        _status = '✓ ¡Gracias por tu comentario!';
-      });
-    } catch (_) {
-      setState(() {
-        _ok = false;
-        _status = 'Error al enviar. Intenta de nuevo.';
-      });
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
+    setState(() {
+      _ok = ok;
+      _status = status;
+      _busy = false;
+    });
   }
 
   @override

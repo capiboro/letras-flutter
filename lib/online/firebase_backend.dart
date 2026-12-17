@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import '../game/game.dart';
 import 'backend.dart';
@@ -33,9 +34,13 @@ class FirebaseBackend implements GameBackend {
   final FirebaseDatabase _db;
   int _offset = 0;
   StreamSubscription<DatabaseEvent>? _offsetSub;
+  StreamSubscription<DatabaseEvent>? _connectedSub;
 
   @override
   final String userId;
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(true);
 
   /// Conecta e inicia sesión anónima (se conserva entre aperturas de la app).
   ///
@@ -62,6 +67,8 @@ class FirebaseBackend implements GameBackend {
     final backend = FirebaseBackend._(db, user.uid);
     backend._offsetSub = db.ref('.info/serverTimeOffset').onValue.listen(
         (e) => backend._offset = (e.snapshot.value as num?)?.toInt() ?? 0);
+    backend._connectedSub = db.ref('.info/connected').onValue.listen(
+        (e) => backend.connected.value = e.snapshot.value == true);
     return backend;
   }
 
@@ -158,7 +165,10 @@ class FirebaseBackend implements GameBackend {
   Future<void> saveAnalytics(Map<String, Object?> summary) =>
       _db.ref('analytics').push().set(summary);
 
-  Future<void> dispose() async => _offsetSub?.cancel();
+  Future<void> dispose() async {
+    await _offsetSub?.cancel();
+    await _connectedSub?.cancel();
+  }
 
   static GameRecord? _parse(Object? value) =>
       value is Map && value['state'] is Map ? GameRecord.fromJson(value) : null;

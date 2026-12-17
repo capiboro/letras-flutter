@@ -13,6 +13,7 @@ import 'package:letras/app.dart';
 import 'package:letras/game/game.dart';
 import 'package:letras/online/host_session.dart';
 import 'package:letras/ui/common.dart';
+import 'package:letras/ui/screens/leader_screens.dart';
 import 'package:letras/ui/services.dart';
 import 'package:letras/ui/sfx.dart';
 import 'package:material_ui/material_ui.dart';
@@ -208,7 +209,7 @@ void main() {
     await tapText(tester, 'CONTINUAR →');
     await tapText(tester, 'Normal');
 
-    const aviso = '⚠ Sin conexión: los cambios no se están guardando';
+    const aviso = SaveErrorBanner.errorText;
     expect(find.text(aviso), findsNothing);
 
     server.failWrites = true;
@@ -224,6 +225,90 @@ void main() {
     expect(find.text(aviso), findsNothing);
     final saved = GameState.fromJson(server.raw(server.codes.single)!['state'] as Map);
     expect(saved.players.map((p) => p.name), ['Ana', 'Beto']);
+  });
+
+  testWidgets('sin conexión, el líder ve el aviso y los cambios llegan al volver', (tester) async {
+    usePhone(tester);
+    final server = MemoryServer();
+    await tester.pumpWidget(LetrasApp(services: await services(server, 'lider')));
+    await settle(tester);
+    await tapText(tester, 'Líder');
+    await tester.enterText(find.byType(TextField), 'Boris');
+    await settle(tester);
+    await tapText(tester, 'CONTINUAR →');
+    await tapText(tester, 'Normal');
+
+    const aviso = SaveErrorBanner.offlineText;
+    expect(find.text(aviso), findsNothing);
+
+    // Sin conexión, Firebase no da error al guardar: el cambio queda en
+    // espera. Igual hay que avisar.
+    server.online = false;
+    await settle(tester);
+    expect(find.text(aviso), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Ana');
+    await tapText(tester, '+');
+    expect(find.text('Ana'), findsOneWidget, reason: 'el líder sigue jugando');
+    GameState saved() => GameState.fromJson(server.raw(server.codes.single)!['state'] as Map);
+    expect(saved().players, isEmpty);
+
+    server.online = true;
+    await settle(tester);
+    expect(find.text(aviso), findsNothing);
+    expect(saved().players.map((p) => p.name), ['Ana']);
+  });
+
+  testWidgets('sin conexión, cerrar la partida vuelve al inicio y la borra al volver', (tester) async {
+    usePhone(tester);
+    final server = MemoryServer();
+    final app = await services(server, 'lider');
+    await tester.pumpWidget(LetrasApp(services: app));
+    await settle(tester);
+    await tapText(tester, 'Líder');
+    await tester.enterText(find.byType(TextField), 'Boris');
+    await settle(tester);
+    await tapText(tester, 'CONTINUAR →');
+    await tapText(tester, 'Normal');
+    final code = server.codes.single;
+
+    // Un cambio queda en espera y, encima, se pide cerrar.
+    server.online = false;
+    await tester.enterText(find.byType(TextField), 'Ana');
+    await tapText(tester, '+');
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tapText(tester, 'Cerrar partida');
+
+    expect(find.text('EL JUEGO DE CARTAS'), findsOneWidget, reason: 'no se queda esperando la conexión');
+    expect(find.text('Sin conexión: la partida se borrará cuando vuelva.'), findsOneWidget);
+    expect(app.leaderCode, isNull);
+    expect(find.textContaining('Retomar'), findsNothing);
+    expect(server.codes, [code]);
+
+    server.online = true;
+    await settle(tester);
+    expect(server.codes, isEmpty);
+  });
+
+  testWidgets('sin conexión, los comentarios no quedan "enviando" para siempre', (tester) async {
+    usePhone(tester);
+    final server = MemoryServer();
+    await tester.pumpWidget(LetrasApp(services: await services(server, 'ana')));
+    await settle(tester);
+    await tapText(tester, '💬 Comentarios');
+    await tester.enterText(find.byType(TextField).last, 'Me gusta');
+    await settle(tester);
+
+    server.online = false;
+    await tapText(tester, 'ENVIAR');
+    await tester.pump(const Duration(seconds: 11));
+    expect(find.text('Sin conexión: se enviará cuando vuelva.'), findsOneWidget);
+    expect(find.text('Me gusta'), findsOneWidget, reason: 'el texto no se borra');
+
+    // Queda en espera y se envía al volver la conexión.
+    server.online = true;
+    await settle(tester);
+    expect(server.feedback.map((f) => f['text']), ['Me gusta']);
   });
 
   testWidgets('modo Escrito: el jugador escribe en vertical y ve el resultado', (tester) async {

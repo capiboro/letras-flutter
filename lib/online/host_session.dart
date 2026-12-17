@@ -165,8 +165,12 @@ class HostSession {
   }
 
   /// Cierra la partida y la borra del servidor (los jugadores vuelven al inicio).
+  ///
+  /// No espera los guardados pendientes: el servidor recibe los cambios en
+  /// orden, así que el borrado llega después de ellos igual. Sin conexión, el
+  /// borrado queda en espera hasta que vuelva (ver [GameBackend.connected]).
   Future<void> close() async {
-    await dispose();
+    await _stopListening();
     await backend.deleteGame(code);
   }
 
@@ -196,12 +200,16 @@ class HostSession {
 
   /// Deja de escuchar sin borrar la partida (se puede retomar con [resume]).
   Future<void> dispose() async {
+    await _stopListening();
+    await _saving;
+  }
+
+  Future<void> _stopListening() async {
     _expiry?.cancel();
     await _sub?.cancel();
     _sub = null;
     await _answersSub?.cancel();
     _answersSub = null;
-    await _saving;
   }
 
   /// Espera a que terminen de guardarse los cambios pendientes.

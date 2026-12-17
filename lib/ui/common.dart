@@ -353,7 +353,6 @@ void showMessage(BuildContext context, String message) {
     ..showSnackBar(SnackBar(content: Text(message)));
 }
 
-/// En web, si el celular está vertical, pide girarlo (el juego es horizontal).
 /// Orientación de la pantalla. El juego es horizontal, salvo el jugador del
 /// modo Escrito, que escribe con el celular vertical.
 abstract final class AppOrientation {
@@ -367,6 +366,14 @@ abstract final class AppOrientation {
   }
 }
 
+/// Si el celular está vertical (y no se permite), tapa el juego con un aviso
+/// para girarlo.
+///
+/// El juego queda debajo, siempre en el mismo lugar: si el aviso lo
+/// reemplazara, se perdería toda la navegación (al girar de vuelta se vería el
+/// inicio y no la partida). Pasa en la web, donde no se puede bloquear la
+/// orientación, y en Android al volver a horizontal después del modo Escrito,
+/// mientras el celular termina de girar.
 class LandscapeGuard extends StatelessWidget {
   const LandscapeGuard({super.key, required this.child});
 
@@ -375,13 +382,27 @@ class LandscapeGuard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
         valueListenable: AppOrientation.portraitAllowed,
-        builder: (context, portraitAllowed, _) => portraitAllowed ? child : _guard(context),
+        builder: (context, portraitAllowed, _) {
+          final size = MediaQuery.sizeOf(context);
+          final covered = !portraitAllowed && size.height > size.width && size.width < 600;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              // Mientras está tapado, el juego no recibe toques ni anima.
+              TickerMode(
+                enabled: !covered,
+                child: IgnorePointer(
+                  ignoring: covered,
+                  child: ExcludeSemantics(excluding: covered, child: child),
+                ),
+              ),
+              if (covered) _guard(),
+            ],
+          );
+        },
       );
 
-  Widget _guard(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final portraitPhone = size.height > size.width && size.width < 600;
-    if (!portraitPhone) return child;
+  Widget _guard() {
     return ColoredBox(
       color: Palette.bg,
       child: Center(

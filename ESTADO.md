@@ -1,6 +1,6 @@
 # LETRAS en Flutter: dónde quedamos
 
-Última actualización: 2026-12-07 (noche).
+Última actualización: 2026-12-17.
 
 ## Plan
 
@@ -12,6 +12,46 @@
 | 4. Pantallas (`lib/ui/`, `lib/app.dart`) | Hecho y probado: Normal en celular Android contra Firebase real; Normal y Competencia (3 ventanas) en web contra emuladores |
 | 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; versión 4 publicada el 2026-12-08 |
 | 6. Modo Escrito, vista para TV y aviso de versión | Hecho y publicado, con pruebas; falta probarlo en dispositivos reales |
+
+## Revisión completa del 2026-12-17: dos arreglos, en la versión 5
+
+- **Girar a vertical hacía perder la partida en pantalla:** `LandscapeGuard` reemplazaba toda
+  la app por el aviso "Gira tu celular" y, al volver a horizontal, quedaba en el inicio. Pasaba
+  en la web en celulares y al jugador del modo Escrito al terminar (no veía el resumen final).
+  Ahora el aviso tapa la app sin sacarla. Pruebas: `test/landscape_guard_test.dart`.
+- **Sin conexión:** Firebase no da error al guardar; deja el cambio en espera hasta que vuelve
+  la conexión. Por eso el aviso rojo del líder nunca aparecía por falta de conexión, "Cerrar
+  partida" se quedaba pegado y Comentarios quedaba "enviando". Ahora la app escucha
+  `.info/connected` (`GameBackend.connected`): el líder ve "Sin conexión: los cambios se
+  guardarán al volver", cerrar vuelve al inicio sin esperar (con conexión, máximo 5 s) y
+  Comentarios avisa a los 10 s. El servidor simulado de las pruebas ahora deja las escrituras
+  en espera sin conexión, como Firebase.
+- Verificado: `flutter analyze` sin observaciones, `flutter test` 156 OK (las nuevas fallan
+  sin el arreglo), reglas de Firebase OK.
+- **Falta probar en el celular:** partida abierta → modo avión → ver el aviso → agregar un
+  jugador → quitar el modo avión → el jugador aparece en los demás celulares. Y en el modo
+  Escrito, que el jugador vea el resumen final.
+
+### Pendientes de esa revisión (para decidir)
+
+1. Puede quedar una segunda copia de la partida del líder con datos viejos si se vuelve al
+   inicio mientras se revisa si hay una partida para retomar (red lenta); al llegar un pedido
+   para unirse, guarda su estado viejo encima.
+2. Unirse: si el jugador sale mientras dice "Buscando…", igual queda agregado.
+3. No se puede sacar a un jugador después de empezar; en Escrito, si alguien se va, cada
+   ronda espera el reloj completo.
+4. En Normal, cada ronda la empieza el mismo jugador.
+5. Doble toque en ✓ o ☠ califica también al siguiente jugador.
+6. Mensajes técnicos en pantalla ("No se puede en faceDown…").
+7. Cualquiera con el código puede leer el mazo y las cartas boca abajo en Firebase.
+8. Una partida de más de 2 horas la puede borrar cualquiera con el código (la regla mira
+   `createdAt` y la revancha lo conserva).
+9. Confirmar en Google Cloud la clave web (`capiboro.github.io`) y la restricción de la clave
+   de Android.
+10. `paths-ignore` en el flujo de publicación para que los cambios solo de documentación no
+    publiquen una APK.
+11. Menores: pantalla encendida para los jugadores, recordar la configuración del líder,
+    tildes "combinadas" de algunos teclados, `cupertino_icons` sin uso, README de plantilla.
 
 ## Avances del 2026-12-07 (tarde), publicados
 

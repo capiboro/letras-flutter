@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+
 import 'package:letras/game/game.dart';
 import 'package:letras/online/backend.dart';
 
@@ -11,7 +13,28 @@ import '../game/helpers.dart' show t0;
 /// cambios de forma asíncrona, como la red.
 class MemoryServer {
   int Function() now = () => t0;
+
+  /// El servidor rechaza las escrituras (como un permiso denegado).
   bool failWrites = false;
+
+  /// Conexión de todos los celulares simulados. Como en Firebase, sin
+  /// conexión las escrituras no fallan: esperan, y se aplican en orden al
+  /// volver la conexión.
+  final connected = ValueNotifier(true);
+  Completer<void> _reconnected = Completer<void>()..complete();
+
+  set online(bool value) {
+    if (value == connected.value) return;
+    connected.value = value;
+    if (value) {
+      _reconnected.complete();
+    } else {
+      _reconnected = Completer<void>();
+    }
+  }
+
+  /// Sin conexión, lo que espera una escritura antes de aplicarse.
+  Future<void> get _reconnection => _reconnected.future;
 
   final _games = <String, Map<String, dynamic>>{};
   final feedback = <Map<String, Object>>[];
@@ -85,10 +108,15 @@ class MemoryBackend implements GameBackend {
   @override
   int now() => server.now();
 
+  @override
+  ValueListenable<bool> get connected => server.connected;
+
   Map<String, dynamic> _game(String code) => server._games[code] ?? server._denied();
 
   @override
   Future<bool> createGame(String code, GameState state) async {
+    // Con conexión no se espera nada: la escritura se aplica de inmediato.
+    if (!server.connected.value) await server._reconnection;
     server._checkWritable();
     if (server._games.containsKey(code)) return false;
     server._games[code] = {'leader': userId, 'createdAt': now(), 'state': state.toJson()};
@@ -98,6 +126,8 @@ class MemoryBackend implements GameBackend {
 
   @override
   Future<void> saveState(String code, GameState state) async {
+    // Con conexión no se espera nada: la escritura se aplica de inmediato.
+    if (!server.connected.value) await server._reconnection;
     server._checkWritable();
     final g = _game(code);
     if (g['leader'] != userId) server._denied();
@@ -129,6 +159,8 @@ class MemoryBackend implements GameBackend {
 
   @override
   Future<void> requestJoin(String code, String name) async {
+    // Con conexión no se espera nada: la escritura se aplica de inmediato.
+    if (!server.connected.value) await server._reconnection;
     server._checkWritable();
     final g = _game(code);
     if ((g['state'] as Map)['phase'] == 'ended') server._denied();
@@ -138,6 +170,8 @@ class MemoryBackend implements GameBackend {
 
   @override
   Future<void> rejectJoin(String code, String uid, String reason) async {
+    // Con conexión no se espera nada: la escritura se aplica de inmediato.
+    if (!server.connected.value) await server._reconnection;
     server._checkWritable();
     final g = _game(code);
     if (g['leader'] != userId) server._denied();
@@ -147,6 +181,8 @@ class MemoryBackend implements GameBackend {
 
   @override
   Future<bool> buzz(String code, int round) async {
+    // Con conexión no se espera nada: la escritura se aplica de inmediato.
+    if (!server.connected.value) await server._reconnection;
     server._checkWritable();
     final g = _game(code);
     final state = g['state'] as Map;
@@ -179,6 +215,8 @@ class MemoryBackend implements GameBackend {
 
   @override
   Future<bool> submitAnswer(String code, int round, String text) async {
+    // Con conexión no se espera nada: la escritura se aplica de inmediato.
+    if (!server.connected.value) await server._reconnection;
     server._checkWritable();
     final g = _game(code);
     final state = g['state'] as Map;
@@ -198,18 +236,24 @@ class MemoryBackend implements GameBackend {
 
   @override
   Future<void> sendFeedback({required String name, required String text}) async {
+    // Con conexión no se espera nada: la escritura se aplica de inmediato.
+    if (!server.connected.value) await server._reconnection;
     server._checkWritable();
     server.feedback.add(feedbackRecord(name: name, text: text));
   }
 
   @override
   Future<void> saveAnalytics(Map<String, Object?> summary) async {
+    // Con conexión no se espera nada: la escritura se aplica de inmediato.
+    if (!server.connected.value) await server._reconnection;
     server._checkWritable();
     server.analytics.add(jsonDecode(jsonEncode(summary)) as Map<String, dynamic>);
   }
 
   @override
   Future<void> deleteGame(String code) async {
+    // Con conexión no se espera nada: la escritura se aplica de inmediato.
+    if (!server.connected.value) await server._reconnection;
     server._checkWritable();
     if (!server._games.containsKey(code)) {
       // Como en Firebase: si la partida ya no existe, cualquiera borra sus respuestas.

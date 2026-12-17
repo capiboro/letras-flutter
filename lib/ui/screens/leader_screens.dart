@@ -235,22 +235,33 @@ class _LeaderRootState extends State<LeaderRoot> {
                 _ => GameScreen(host: session),
               },
             ),
-            ValueListenableBuilder<Object?>(
-              valueListenable: session.saveError,
-              builder: (context, error, _) =>
-                  error == null ? const SizedBox.shrink() : SaveErrorBanner(error: error),
+            ListenableBuilder(
+              listenable: Listenable.merge([session.backend.connected, session.saveError]),
+              builder: (context, _) {
+                if (!session.backend.connected.value) return const SaveErrorBanner.offline();
+                final error = session.saveError.value;
+                return error == null ? const SizedBox.shrink() : SaveErrorBanner(error: error);
+              },
             ),
           ],
         ),
       );
 }
 
-/// Aviso de que los cambios del líder no llegaron al servidor: los demás
-/// jugadores no los ven. Desaparece solo cuando un guardado vuelve a resultar.
+/// Aviso de que los cambios del líder no llegan al servidor, así que los demás
+/// jugadores no los ven:
+/// - [SaveErrorBanner.offline]: sin conexión. Los cambios quedan en espera y
+///   se envían solos al volver; el aviso se va con la conexión.
+/// - Con [error]: el servidor rechazó un cambio. Se va cuando un guardado
+///   vuelve a resultar.
 class SaveErrorBanner extends StatelessWidget {
-  const SaveErrorBanner({super.key, required this.error});
+  const SaveErrorBanner({super.key, required Object this.error});
+  const SaveErrorBanner.offline({super.key}) : error = null;
 
-  final Object error;
+  final Object? error;
+
+  static const offlineText = '⚠ Sin conexión: los cambios se guardarán al volver';
+  static const errorText = '⚠ No se pudo guardar: los jugadores no ven los cambios';
 
   @override
   Widget build(BuildContext context) => Align(
@@ -264,9 +275,9 @@ class SaveErrorBanner extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('⚠ Sin conexión: los cambios no se están guardando',
-                      style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-                  Text('$error',
+                  Text(error == null ? offlineText : errorText,
+                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                  Text(error == null ? 'Los jugadores no ven lo que pasa hasta entonces.' : '$error',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Palette.redText, fontSize: 10)),
@@ -278,15 +289,34 @@ class SaveErrorBanner extends StatelessWidget {
       );
 }
 
+/// Cuánto se espera, con conexión, a que el servidor confirme el borrado
+/// antes de volver igual al inicio.
+const closeWait = Duration(seconds: 5);
+
 /// Cierra la partida para todos y vuelve al inicio.
+///
+/// Sin conexión, Firebase no da error: deja el borrado en espera hasta que
+/// vuelva. Por eso no se espera la confirmación sin conexión, ni más de
+/// [closeWait] con ella. Si la app se cierra antes de que llegue el borrado,
+/// lo termina la limpieza del inicio ([AppServices.cleanUpHostedGames]).
 Future<void> closeSession(BuildContext context, HostSession session) async {
   final services = Services.of(context);
   services.leaderCode = null;
-  try {
-    await session.close();
-  } catch (_) {
-    // Si no hay conexión, se borra al volver a abrir el inicio
-    // (AppServices.cleanUpHostedGames).
+  var pending = false;
+  final closing = session.close();
+  if (session.backend.connected.value) {
+    try {
+      await closing.timeout(closeWait);
+    } on TimeoutException {
+      pending = true;
+    } catch (_) {
+      // Otro error: se reintenta en la limpieza del inicio.
+    }
+  } else {
+    pending = true;
+    unawaited(closing.then((_) {}, onError: (Object _) {}));
   }
-  if (context.mounted) backToStart(context);
+  if (!context.mounted) return;
+  if (pending) showMessage(context, 'Sin conexión: la partida se borrará cuando vuelva.');
+  backToStart(context);
 }
