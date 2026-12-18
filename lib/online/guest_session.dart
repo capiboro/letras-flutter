@@ -114,9 +114,18 @@ class GuestSession {
   /// Segundos que le quedan al reloj, según la hora del servidor.
   double? secondsLeft() => state.value.secondsLeft(backend.now());
 
+  /// Deja de escuchar la partida. Un jugador retira además su pedido para
+  /// unirse: si la partida no ha empezado, el líder lo saca de la lista (y si
+  /// todavía no lo había agregado, ya no lo agrega).
   Future<void> leave() async {
     await _sub?.cancel();
     _sub = null;
+    if (status.value == JoinStatus.watching || leaderLeft.value || state.value.phase == Phase.ended) return;
+    try {
+      await backend.withdrawJoin(code);
+    } catch (_) {
+      // Si no se pudo, queda en la lista y el líder lo puede sacar a mano.
+    }
   }
 
   void _update(GameRecord? record) {

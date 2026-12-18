@@ -138,6 +138,12 @@ for (const [i, { name, file, legacyOpen }] of ruleSets.entries()) {
         await assertFails(ref.set({ name: 'Carol', admin: true }));
       });
 
+      test('un jugador puede retirar su pedido, no el de otro', async () => {
+        await seedGame(state(), { joins: { carol: { name: 'Carol' }, dave: { name: 'Dave' } } });
+        await assertFails(db('carol').ref('games/ABCD/joins/dave').remove());
+        await assertSucceeds(db('carol').ref('games/ABCD/joins/carol').remove());
+      });
+
       test('el líder puede rechazar el pedido', async () => {
         await seedGame(state(), { joins: { carol: { name: 'Carol' } } });
         await assertSucceeds(db('leader').ref('games/ABCD/joins/carol/error').set('nameTaken'));

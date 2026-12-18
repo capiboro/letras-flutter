@@ -10,6 +10,12 @@ name: Publicar
 on:
   push:
     branches: [main]
+    # Un push que solo cambia documentación no publica una versión nueva. Si
+    # trae también código, se publica igual (con la documentación incluida).
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.vscode/**'
   workflow_dispatch:
 
 permissions:

@@ -169,6 +169,16 @@ class MemoryBackend implements GameBackend {
   }
 
   @override
+  Future<void> withdrawJoin(String code) async {
+    if (!server.connected.value) await server._reconnection;
+    server._checkWritable();
+    final g = server._games[code];
+    if (g == null) return; // borrar algo que no existe no hace nada
+    if ((g['state'] as Map)['phase'] == 'ended') server._denied();
+    if ((g['joins'] as Map?)?.remove(userId) != null) server._changed(code);
+  }
+
+  @override
   Future<void> rejectJoin(String code, String uid, String reason) async {
     // Con conexión no se espera nada: la escritura se aplica de inmediato.
     if (!server.connected.value) await server._reconnection;

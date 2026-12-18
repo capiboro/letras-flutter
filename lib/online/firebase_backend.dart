@@ -109,6 +109,9 @@ class FirebaseBackend implements GameBackend {
       _game(code).child('joins/$userId').set({'name': name});
 
   @override
+  Future<void> withdrawJoin(String code) => _game(code).child('joins/$userId').remove();
+
+  @override
   Future<void> rejectJoin(String code, String userId, String reason) =>
       _game(code).child('joins/$userId/error').set(reason);
 

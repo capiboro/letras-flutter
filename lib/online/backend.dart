@@ -127,6 +127,10 @@ abstract interface class GameBackend {
 
   Future<void> requestJoin(String code, String name);
 
+  /// Retira el pedido para unirse (el jugador se fue). Antes de empezar, el
+  /// líder saca de la lista a quien ya no tiene pedido.
+  Future<void> withdrawJoin(String code);
+
   /// Solo el líder.
   Future<void> rejectJoin(String code, String userId, String reason);
 

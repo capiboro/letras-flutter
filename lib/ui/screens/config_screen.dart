@@ -37,6 +37,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
     try {
       action();
     } on GameRuleException catch (e) {
+      debugPrint('$e'); // con el detalle técnico
       showMessage(context, e.message);
     } catch (e) {
       // Un error de programación: se muestra para no fallar en silencio.

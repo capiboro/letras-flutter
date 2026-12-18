@@ -1,6 +1,6 @@
 # LETRAS en Flutter: dónde quedamos
 
-Última actualización: 2026-12-17.
+Última actualización: 2026-12-18.
 
 ## Plan
 
@@ -13,7 +13,28 @@
 | 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; versión 4 publicada el 2026-12-08 |
 | 6. Modo Escrito, vista para TV y aviso de versión | Hecho y publicado, con pruebas; falta probarlo en dispositivos reales |
 
-## Revisión completa del 2026-12-17: dos arreglos, en la versión 5
+## Arreglos del 2026-12-18 (pendientes #2, #4, #5, #6 y #10), para la versión 6
+
+- **#4 Turnos en Normal:** cada ronda la empieza el siguiente jugador (ronda 1 el primero de
+  la lista, ronda 2 el segundo…). `GameState.nextPlayer` dice quién sigue. No cambia lo que se
+  guarda en Firebase: quién parte se calcula con el número de ronda.
+- **#5 Doble toque:** después de ✓, ☠ o elegir ganador del Duelo, la pantalla ignora los
+  toques por 0,7 s (`_GameScreenState.judgeCooldown`).
+- **#6 Mensajes:** los de `GameRuleException` ya no muestran fases ni ids ("Eso no se puede
+  hacer en este momento", "Ese jugador ya no está en la partida"). El detalle técnico va en
+  `detail` y en los registros (`debugPrint`).
+- **#2 Salir al unirse:** al salir (durante "Buscando…" o desde la sala de espera), el jugador
+  borra su pedido en `joins/` (`GameBackend.withdrawJoin`; las reglas ya lo permitían). Antes
+  de empezar, el líder saca de la lista a quien entró desde su celular y ya no tiene pedido.
+  Después de empezar se queda (eso es el pendiente #3).
+- **#10 Publicación:** `paths-ignore` en el flujo: un push que solo cambia `*.md`, `docs/` o
+  `.vscode/` no publica una APK. Con eso ya no hace falta guardar los commits de documentación.
+- Verificado: `flutter analyze` sin observaciones, `flutter test` 162 OK (las pruebas del doble
+  toque y de la rotación fallan sin el arreglo), reglas de Firebase 92 OK.
+- **Falta probar en el celular:** que el líder vea partir a otro jugador en la ronda 2; que un
+  jugador que entra y sale de la sala de espera desaparezca de la lista del líder.
+
+## Revisión completa del 2026-12-17: dos arreglos, publicados en la versión 5
 
 - **Girar a vertical hacía perder la partida en pantalla:** `LandscapeGuard` reemplazaba toda
   la app por el aviso "Gira tu celular" y, al volver a horizontal, quedaba en el inicio. Pasaba
@@ -33,6 +54,8 @@
   Escrito, que el jugador vea el resumen final.
 
 ### Pendientes de esa revisión (para decidir)
+
+Hechos el 2026-12-18: #2, #4, #5, #6 y #10 (ver arriba).
 
 1. Puede quedar una segunda copia de la partida del líder con datos viejos si se vuelve al
    inicio mientras se revisa si hay una partida para retomar (red lenta); al llegar un pedido

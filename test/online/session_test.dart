@@ -62,6 +62,44 @@ void main() {
       expect(g.state.value.players.single.id, 'alice');
     });
 
+    test('si sale de la sala de espera, el líder lo saca de la lista', () async {
+      final h = await host();
+      h.addLocalPlayer('Uno');
+      final g = await guest(h, 'alice', 'Alice');
+      await guest(h, 'bob', 'Bob');
+      await settle();
+      expect(h.state.value.players.map((p) => p.name), ['Uno', 'Alice', 'Bob']);
+      await g.leave();
+      await settle();
+      expect(h.state.value.players.map((p) => p.name), ['Uno', 'Bob']);
+      expect(server.record(h.code)!.state.players.map((p) => p.name), ['Uno', 'Bob']);
+
+      // Puede volver a entrar.
+      await guest(h, 'alice', 'Alice');
+      await settle();
+      expect(h.state.value.players.map((p) => p.name), ['Uno', 'Bob', 'Alice']);
+    });
+
+    test('si sale mientras busca, no queda en la partida', () async {
+      final h = await host();
+      final g = await guest(h, 'alice', 'Alice');
+      await g.leave(); // antes de que el líder alcance a verlo
+      await settle();
+      expect(h.state.value.players, isEmpty);
+    });
+
+    test('después de empezar, quien sale sigue en la partida', () async {
+      final h = await host();
+      final g = await guest(h, 'alice', 'Alice');
+      await guest(h, 'bob', 'Bob');
+      await settle();
+      h.start();
+      await settle();
+      await g.leave();
+      await settle();
+      expect(h.state.value.players, hasLength(2));
+    });
+
     test('nombre repetido: se rechaza y puede reintentar con otro', () async {
       final h = await host();
       await guest(h, 'alice', 'Ana');

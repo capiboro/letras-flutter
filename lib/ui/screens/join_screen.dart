@@ -69,7 +69,11 @@ class _JoinScreenState extends State<JoinScreen> {
         name: widget.asPlayer ? name : null,
       );
       if (widget.asPlayer) services.lastPlayerName = name;
-      if (!mounted) return;
+      if (!mounted) {
+        // Salió mientras decía "Buscando…": no debe quedar en la partida.
+        unawaited(session.leave());
+        return;
+      }
       await Navigator.pushReplacement(
           context, MaterialPageRoute<void>(builder: (_) => GuestRoot(session: session)));
     } on JoinException catch (e) {

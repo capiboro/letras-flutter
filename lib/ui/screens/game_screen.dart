@@ -51,6 +51,11 @@ class _GameScreenState extends State<GameScreen> {
   _FloatItem? _turnBanner;
   Timer? _turnBannerTimer;
 
+  /// Después de calificar (✓, ☠ o ganador del Duelo) se ignoran los toques
+  /// por un momento: un doble toque calificaba también al siguiente jugador.
+  static const judgeCooldown = Duration(milliseconds: 700);
+  Timer? _judgeLock;
+
   @override
   void initState() {
     super.initState();
@@ -61,6 +66,7 @@ class _GameScreenState extends State<GameScreen> {
   void dispose() {
     _state.removeListener(_onChange);
     _turnBannerTimer?.cancel();
+    _judgeLock?.cancel();
     super.dispose();
   }
 
@@ -115,6 +121,7 @@ class _GameScreenState extends State<GameScreen> {
     try {
       action();
     } on GameRuleException catch (e) {
+      debugPrint('$e'); // con el detalle técnico
       showMessage(context, e.message);
     } catch (e) {
       // Un error de programación: se muestra para no fallar en silencio.
@@ -138,7 +145,16 @@ class _GameScreenState extends State<GameScreen> {
         }
       });
 
+  /// `false` si se acaba de calificar (toque repetido); si no, bloquea los
+  /// siguientes por [judgeCooldown].
+  bool _takeJudgeTurn() {
+    if (_judgeLock?.isActive ?? false) return false;
+    _judgeLock = Timer(judgeCooldown, () {});
+    return true;
+  }
+
   void _judge(bool correct) {
+    if (!_takeJudgeTurn()) return;
     final s = _state.value;
     _run(() {
       final stake = s.pointsAtStake;
@@ -149,6 +165,7 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _duelWinner(Player p) {
+    if (!_takeJudgeTurn()) return;
     final stake = _state.value.pointsAtStake;
     _run(() {
       host!.pickDuelWinner(p.id);
@@ -513,9 +530,7 @@ class _GameScreenState extends State<GameScreen> {
 
   Widget _scores(GameState s) {
     final current = s.currentPlayer;
-    final next = isLeader && s.phase == Phase.playerTurn && s.currentPlayerIndex! + 1 < s.players.length
-        ? s.players[s.currentPlayerIndex! + 1]
-        : null;
+    final next = isLeader ? s.nextPlayer : null;
     // El líder ve el orden de turnos; los demás, el ranking con medallas.
     final list = isLeader ? s.players : s.ranking;
     const medals = ['🥇', '🥈', '🥉'];

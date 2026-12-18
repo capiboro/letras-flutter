@@ -68,13 +68,18 @@ enum RuleViolation {
 
 /// Se lanza cuando se pide una acción que las reglas no permiten en ese momento.
 class GameRuleException implements Exception {
-  GameRuleException(this.violation, this.message);
+  GameRuleException(this.violation, this.message, [this.detail]);
 
   final RuleViolation violation;
+
+  /// Texto para mostrar en pantalla, sin términos técnicos.
   final String message;
 
+  /// Datos técnicos (fase, id…) para los registros; no se muestran.
+  final String? detail;
+
   @override
-  String toString() => 'GameRuleException(${violation.name}): $message';
+  String toString() => 'GameRuleException(${violation.name}): $message${detail == null ? '' : ' [$detail]'}';
 }
 
 /// Estado completo e inmutable de una partida.
@@ -212,6 +217,18 @@ class GameState {
         _ => null,
       };
 
+  /// Modo Normal: quién parte en esta ronda. Rota: la ronda 1 la empieza el
+  /// primero de la lista, la 2 el segundo, y así.
+  int get _firstTurnIndex => (round - 1) % players.length;
+
+  /// Modo Normal: a quién le toca después del jugador actual, o `null` si es
+  /// el último de la ronda.
+  Player? get nextPlayer {
+    if (phase != Phase.playerTurn) return null;
+    final next = (currentPlayerIndex! + 1) % players.length;
+    return next == _firstTurnIndex ? null : players[next];
+  }
+
   /// Puntos que gana quien acierte con las cartas en la mesa.
   int get pointsAtStake => pointsForHand(hand, config);
 
@@ -239,7 +256,7 @@ class GameState {
   /// reconecta y conserva sus puntos.
   GameState addPlayer({required String id, required String name}) {
     if (phase == Phase.ended) _fail(RuleViolation.wrongPhase, 'La partida terminó');
-    if (!Player.validId.hasMatch(id)) _fail(RuleViolation.invalidId, 'Id inválido: $id');
+    if (!Player.validId.hasMatch(id)) _fail(RuleViolation.invalidId, 'No se pudo agregar al jugador', 'id inválido: $id');
     if (playerById(id) != null) return this;
     final clean = _validName(name);
     if (players.any((p) => p.name.toLowerCase() == clean.toLowerCase())) {
@@ -314,7 +331,7 @@ class GameState {
     // El Duelo no usa reloj: gana quien responda primero, según el líder.
     return duel
         ? _copy(phase: Phase.duel)
-        : _copy(phase: Phase.playerTurn, currentPlayerIndex: 0, timerStartedAt: now);
+        : _copy(phase: Phase.playerTurn, currentPlayerIndex: _firstTurnIndex, timerStartedAt: now);
   }
 
   /// El líder marca si la respuesta fue correcta (✓) o no (☠).
@@ -327,8 +344,8 @@ class GameState {
         : _copy(scores: {...scores, player.id: max(0, scoreOf(player.id) - 1)});
 
     if (phase == Phase.playerTurn) {
-      final next = currentPlayerIndex! + 1;
-      if (next < players.length) {
+      final next = (currentPlayerIndex! + 1) % players.length;
+      if (next != _firstTurnIndex) {
         return scored._copy(currentPlayerIndex: next, timerStartedAt: now);
       }
     }
@@ -482,13 +499,13 @@ class GameState {
 
   void _requirePhase(Set<Phase> allowed) {
     if (!allowed.contains(phase)) {
-      _fail(RuleViolation.wrongPhase,
-          'No se puede en ${phase.name} (se espera ${allowed.map((p) => p.name).join(' o ')})');
+      _fail(RuleViolation.wrongPhase, 'Eso no se puede hacer en este momento',
+          'fase ${phase.name}, se espera ${allowed.map((p) => p.name).join(' o ')}');
     }
   }
 
   void _requirePlayer(String id) {
-    if (playerById(id) == null) _fail(RuleViolation.unknownPlayer, 'Jugador desconocido: $id');
+    if (playerById(id) == null) _fail(RuleViolation.unknownPlayer, 'Ese jugador ya no está en la partida', 'id $id');
   }
 
   static String _validName(String name) {
@@ -500,8 +517,8 @@ class GameState {
     return clean;
   }
 
-  static Never _fail(RuleViolation v, String message) =>
-      throw GameRuleException(v, message);
+  static Never _fail(RuleViolation v, String message, [String? detail]) =>
+      throw GameRuleException(v, message, detail);
 
   static const _unset = Object();
 

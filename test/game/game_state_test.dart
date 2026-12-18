@@ -123,6 +123,26 @@ void main() {
       expect(s.history.map((r) => (r.round, r.winnerId)), [(1, 'p0'), (1, 'p2')]);
     });
 
+    test('cada ronda la empieza el siguiente jugador', () {
+      var s = started(config: noEffects);
+      final random = Random(4);
+      List<String> playRound() {
+        s = s.draw(random).reveal(t0);
+        final order = <String>[];
+        while (s.phase == Phase.playerTurn) {
+          order.add(s.currentPlayer!.id);
+          expect(s.nextPlayer?.id, order.length < 3 ? isNotNull : isNull);
+          s = s.judge(correct: true, now: t0);
+        }
+        return order;
+      }
+
+      expect(playRound(), ['p0', 'p1', 'p2']);
+      expect(playRound(), ['p1', 'p2', 'p0']);
+      expect(playRound(), ['p2', 'p0', 'p1']);
+      expect(playRound(), ['p0', 'p1', 'p2']);
+    });
+
     test('un error resta 1 punto', () {
       final s = started(config: noEffects).adjustScore('p0', 4).draw(Random(1)).reveal(t0);
       expect(s.judge(correct: false, now: t0).scoreOf('p0'), 3);
@@ -239,6 +259,28 @@ void main() {
       expect(() => down.draw(Random(1)), violates(RuleViolation.wrongPhase));
       expect(() => lobby().draw(Random(1)), violates(RuleViolation.wrongPhase));
     });
+
+    test('el mensaje para la pantalla no trae nombres internos', () {
+      final s = started();
+      final errors = <GameRuleException>[];
+      for (final action in [
+        () => s.reveal(t0),
+        () => s.adjustScore('p9', 1),
+        () => lobby().addPlayer(id: 'con espacio', name: 'Ana'),
+      ]) {
+        try {
+          action();
+        } on GameRuleException catch (e) {
+          errors.add(e);
+        }
+      }
+      expect(errors.map((e) => e.message), [
+        'Eso no se puede hacer en este momento',
+        'Ese jugador ya no está en la partida',
+        'No se pudo agregar al jugador',
+      ]);
+      expect(errors.first.toString(), contains('waitingToDraw'), reason: 'el detalle queda en los registros');
+    });
   });
 
   group('fin de partida', () {
@@ -265,7 +307,8 @@ void main() {
         s = s.draw(random).reveal(t0).judge(correct: true, now: t0).judge(correct: false, now: t0);
       }
       expect(s.round, inInclusiveRange(100, 120));
-      expect(s.scoreOf('p0'), s.round);
+      // Acierta siempre el primero del turno, que se va alternando.
+      expect(s.history.map((r) => r.winnerId), [for (var i = 0; i < s.round; i++) 'p${i % 2}']);
     });
 
     test('se puede terminar desde el menú en cualquier momento', () {

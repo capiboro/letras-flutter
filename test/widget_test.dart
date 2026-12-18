@@ -158,6 +158,42 @@ void main() {
     await snap('09_resultados');
   });
 
+  testWidgets('un doble toque en ✓ califica solo al jugador del turno', (tester) async {
+    usePhone(tester);
+    final server = MemoryServer();
+    await tester.pumpWidget(LetrasApp(services: await services(server, 'lider')));
+    await settle(tester);
+    await tapText(tester, 'Líder');
+    await tester.enterText(find.byType(TextField), 'Boris');
+    await settle(tester);
+    await tapText(tester, 'CONTINUAR →');
+    await tapText(tester, 'Normal');
+    for (final name in ['Ana', 'Beto', 'Caro']) {
+      await tester.enterText(find.byType(TextField), name);
+      await tapText(tester, '+');
+    }
+    await tapText(tester, 'SIGUIENTE →');
+    await tapText(tester, 'SIGUIENTE →');
+    await tapText(tester, 'JUGAR →');
+    await tapText(tester, 'INICIAR');
+    await tapText(tester, 'REVELAR');
+    await tester.pump(const Duration(seconds: 2)); // se va el anuncio del turno
+    GameState saved() => GameState.fromJson(server.raw(server.codes.single)!['state'] as Map);
+    expect(saved().currentPlayer?.name, 'Ana');
+
+    final ok = find.text('✓').hitTestable();
+    await tester.tap(ok);
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.tap(ok);
+    await settle(tester);
+    expect(saved().currentPlayer?.name, 'Beto', reason: 'el segundo toque no cuenta');
+    expect(saved().history, hasLength(1));
+
+    // Pasado el momento, el toque vuelve a funcionar.
+    await tapText(tester, '✓');
+    expect(saved().currentPlayer?.name, 'Caro');
+  });
+
   testWidgets('un jugador se une desde su celular y buzzea en Competencia', (tester) async {
     usePhone(tester);
     final server = MemoryServer();

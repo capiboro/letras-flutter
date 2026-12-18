@@ -284,6 +284,16 @@ class HostSession {
   }
 
   void _handleJoins(GameRecord record) {
+    // Antes de empezar, quien entró desde su celular y retiró su pedido se fue
+    // (ver [GuestSession.leave]). Después de empezar se queda, para no
+    // descuadrar los turnos.
+    if (state.value.phase == Phase.setup) {
+      for (final p in state.value.players) {
+        if (!p.id.startsWith(_localPrefix) && !record.joins.containsKey(p.id)) {
+          _apply((s) => s.removePlayer(p.id));
+        }
+      }
+    }
     for (final MapEntry(key: uid, value: join) in record.joins.entries) {
       if (join.error != null || state.value.playerById(uid) != null) continue;
       try {
