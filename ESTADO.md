@@ -10,10 +10,10 @@
 | 2. Modelo del juego con pruebas (`lib/game/`) | Hecho |
 | 3. Firebase y reglas de seguridad (`lib/online/`, `firebase/`) | Hecho; reglas de transición publicadas |
 | 4. Pantallas (`lib/ui/`, `lib/app.dart`) | Hecho y probado: Normal en celular Android contra Firebase real; Normal y Competencia (3 ventanas) en web contra emuladores |
-| 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; versión 4 publicada el 2026-12-08 |
+| 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; versión 6 publicada el 2026-12-18 |
 | 6. Modo Escrito, vista para TV y aviso de versión | Hecho y publicado, con pruebas; falta probarlo en dispositivos reales |
 
-## Arreglos del 2026-12-18 (pendientes #2, #4, #5, #6 y #10), para la versión 6
+## Arreglos del 2026-12-18 (pendientes #2, #4, #5, #6 y #10), publicados en la versión 6
 
 - **#4 Turnos en Normal:** cada ronda la empieza el siguiente jugador (ronda 1 el primero de
   la lista, ronda 2 el segundo…). `GameState.nextPlayer` dice quién sigue. No cambia lo que se
