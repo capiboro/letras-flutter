@@ -1,8 +1,33 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../game/game.dart';
 import 'theme.dart';
+
+/// Que la pantalla no se apague mientras hay una partida abierta (líder,
+/// jugador o TV). Lleva la cuenta: la pantalla puede apagarse recién cuando
+/// sueltan todas las que la pidieron (la TV va dentro de la del espectador).
+abstract final class ScreenAwake {
+  static int _holders = 0;
+
+  static void hold() {
+    if (_holders++ == 0) _set(true);
+  }
+
+  static void release() {
+    if (_holders == 0) return;
+    if (--_holders == 0) _set(false);
+  }
+
+  static Future<void> _set(bool on) async {
+    try {
+      await WakelockPlus.toggle(enable: on);
+    } catch (_) {
+      // Sin soporte (algunos navegadores, las pruebas): no es grave.
+    }
+  }
+}
 
 /// Fondo oscuro de todas las pantallas, con margen para el notch.
 class LetrasScreen extends StatelessWidget {

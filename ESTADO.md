@@ -13,6 +13,22 @@
 | 5. GitHub Actions: generar la APK y publicar la web | Hecho: flujo `.github/workflows/publicar.yml`; versión 6 publicada el 2026-12-18 |
 | 6. Modo Escrito, vista para TV y aviso de versión | Hecho y publicado, con pruebas; falta probarlo en dispositivos reales |
 
+## Arreglos del 2026-12-18, segunda parte (pendientes #1 y #11), sin publicar
+
+- **#1 Copia vieja del líder:** el inicio ya no abre una `HostSession` para ofrecer "Retomar"
+  (`HostSession.isResumable` solo lee). La sesión se abre al tocar el botón, con los datos del
+  momento. Antes, dos revisiones seguidas dejaban una sesión vieja escuchando que podía guardar
+  su estado encima de la partida. Si al tocar ya no existe: "Esa partida ya no existe."
+- **#11 Menores:**
+  - Pantalla encendida para líder, jugadores y TV mientras la partida está abierta
+    (`ScreenAwake`, con cuenta para que una pantalla no apague la de otra).
+  - El líder parte con las reglas de su última partida (se anotan al tocar JUGAR,
+    `AppServices.lastConfig`).
+  - Tildes "combinadas" (tilde escrita como signo aparte): N + tilde es Ñ; las demás se quitan.
+  - Fuera `cupertino_icons`; README con el juego, los enlaces y los comandos.
+- Verificado: `flutter analyze` sin observaciones, `flutter test` 166 OK (la prueba del inicio
+  falla con el código anterior: agregaba al jugador sin que el líder retomara).
+
 ## Arreglos del 2026-12-18 (pendientes #2, #4, #5, #6 y #10), publicados en la versión 6
 
 - **#4 Turnos en Normal:** cada ronda la empieza el siguiente jugador (ronda 1 el primero de
@@ -55,7 +71,7 @@
 
 ### Pendientes de esa revisión (para decidir)
 
-Hechos el 2026-12-18: #2, #4, #5, #6 y #10 (ver arriba).
+Hechos el 2026-12-18: #1, #2, #4, #5, #6, #10 y #11 (ver arriba). Quedan #3, #7, #8 y #9.
 
 1. Puede quedar una segunda copia de la partida del líder con datos viejos si se vuelve al
    inicio mientras se revisa si hay una partida para retomar (red lenta); al llegar un pedido

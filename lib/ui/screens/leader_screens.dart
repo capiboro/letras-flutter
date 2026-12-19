@@ -92,6 +92,7 @@ class _ModeScreenState extends State<ModeScreen> {
           backend: services.backend,
           mode: mode,
           leaderName: widget.leaderName,
+          config: services.lastConfig,
           random: services.random,
           dictionary: services.dictionary);
       services.leaderCode = session.code;
@@ -186,10 +187,12 @@ class _LeaderRootState extends State<LeaderRoot> {
   void initState() {
     super.initState();
     session.closed.addListener(_onClosed);
+    ScreenAwake.hold();
   }
 
   @override
   void dispose() {
+    ScreenAwake.release();
     session.closed.removeListener(_onClosed);
     unawaited(session.dispose());
     super.dispose();

@@ -154,6 +154,7 @@ class _GuestRootState extends State<GuestRoot> {
   @override
   void initState() {
     super.initState();
+    ScreenAwake.hold();
     session.leaderLeft.addListener(_onLeaderLeft);
     session.state.addListener(_syncOrientation);
     session.status.addListener(_syncOrientation);
@@ -166,6 +167,7 @@ class _GuestRootState extends State<GuestRoot> {
 
   @override
   void dispose() {
+    ScreenAwake.release();
     session.leaderLeft.removeListener(_onLeaderLeft);
     session.state.removeListener(_syncOrientation);
     session.status.removeListener(_syncOrientation);

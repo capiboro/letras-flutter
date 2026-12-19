@@ -75,6 +75,11 @@ class HostSession {
     throw StateError('No se encontró un código libre');
   }
 
+  /// ¿La partida existe y es de este celular? Solo lee: no deja nada
+  /// escuchando (para ofrecer "Retomar" sin tener una sesión abierta).
+  static Future<bool> isResumable(GameBackend backend, String code) async =>
+      (await backend.fetch(code))?.leaderId == backend.userId;
+
   /// Retoma una partida propia (por ejemplo, si el líder recargó la página).
   /// Devuelve `null` si no existe o si el líder es otro.
   static Future<HostSession?> resume({

@@ -158,6 +158,35 @@ void main() {
     await snap('09_resultados');
   });
 
+  testWidgets('el líder parte con las reglas de su última partida', (tester) async {
+    usePhone(tester);
+    final server = MemoryServer();
+    final app = await services(server, 'lider');
+    final custom = GameConfig(timeMax: 12, roundLimit: 7, difficulty: Difficulty.hard);
+    app.lastConfig = custom;
+    await tester.pumpWidget(LetrasApp(services: app));
+    await settle(tester);
+    await tapText(tester, 'Líder');
+    await tester.enterText(find.byType(TextField), 'Boris');
+    await settle(tester);
+    await tapText(tester, 'CONTINUAR →');
+    await tapText(tester, 'Normal');
+    GameState saved() => GameState.fromJson(server.raw(server.codes.single)!['state'] as Map);
+    expect(saved().config.toJson(), custom.toJson());
+
+    // Al empezar se anotan las reglas de esta partida.
+    app.lastConfig = null;
+    for (final name in ['Ana', 'Beto']) {
+      await tester.enterText(find.byType(TextField), name);
+      await tapText(tester, '+');
+    }
+    await tapText(tester, 'SIGUIENTE →');
+    await tapText(tester, 'SIGUIENTE →');
+    await tapText(tester, 'JUGAR →');
+    expect(saved().phase, Phase.waitingToDraw);
+    expect(app.lastConfig?.toJson(), custom.toJson());
+  });
+
   testWidgets('un doble toque en ✓ califica solo al jugador del turno', (tester) async {
     usePhone(tester);
     final server = MemoryServer();

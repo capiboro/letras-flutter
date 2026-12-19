@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -75,6 +76,23 @@ class AppServices {
     // Se relee la lista: mientras tanto pudo crearse otra partida.
     await prefs.setStringList(_hostedCodes, hostedCodes.where((c) => !done.contains(c)).toList());
   }
+
+  static const _leaderConfig = 'leaderConfig';
+
+  /// Reglas de la última partida que empezó este líder (para no volver a
+  /// configurarlas cada vez). `null` si no hay o no se pueden leer.
+  GameConfig? get lastConfig {
+    final raw = prefs.getString(_leaderConfig);
+    if (raw == null) return null;
+    try {
+      return GameConfig.fromJson(jsonDecode(raw) as Map);
+    } catch (_) {
+      return null; // guardada por una versión distinta: se usa la de siempre
+    }
+  }
+
+  set lastConfig(GameConfig? c) =>
+      c == null ? prefs.remove(_leaderConfig) : prefs.setString(_leaderConfig, jsonEncode(c.toJson()));
 
   String get lastLeaderName => prefs.getString(_leaderName) ?? '';
   set lastLeaderName(String v) => prefs.setString(_leaderName, v);

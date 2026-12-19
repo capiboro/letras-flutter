@@ -13,22 +13,32 @@ import 'catalog.dart';
 
 /// Mayúsculas y sin tildes (Á→A, Ü→U), conservando la Ñ. Quita espacios de
 /// los extremos y deja un solo espacio entre palabras.
+///
+/// Algunos teclados escriben la tilde como un signo aparte que se combina con
+/// la letra anterior: una N seguida de la tilde sola es Ñ, y los demás signos
+/// combinados se quitan.
 String normalizeWord(String text) {
   final upper = text.trim().toUpperCase();
-  final out = StringBuffer();
+  final out = <String>[];
   var lastSpace = false;
   for (final rune in upper.runes) {
+    if (rune >= 0x300 && rune <= 0x36F) {
+      if (rune == _combiningTilde && out.isNotEmpty && out.last == 'N') out.last = 'Ñ';
+      continue;
+    }
     final ch = String.fromCharCode(rune);
     if (ch.trim().isEmpty) {
-      if (!lastSpace && out.isNotEmpty) out.write(' ');
+      if (!lastSpace && out.isNotEmpty) out.add(' ');
       lastSpace = true;
       continue;
     }
     lastSpace = false;
-    out.write(_accents[ch] ?? ch);
+    out.add(_accents[ch] ?? ch);
   }
-  return out.toString();
+  return out.join();
 }
+
+const _combiningTilde = 0x303;
 
 const _accents = {
   'Á': 'A', 'É': 'E', 'Í': 'I', 'Ó': 'O', 'Ú': 'U', 'Ü': 'U', //

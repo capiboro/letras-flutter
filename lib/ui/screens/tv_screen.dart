@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../game/game.dart';
 import '../../online/guest_session.dart';
@@ -42,24 +41,15 @@ class _TvScreenState extends State<TvScreen> {
   void initState() {
     super.initState();
     session.state.addListener(_onChange);
-    _keepAwake(true);
+    ScreenAwake.hold(); // que la TV no apague la pantalla en medio de la partida
   }
 
   @override
   void dispose() {
     session.state.removeListener(_onChange);
     _bannerTimer?.cancel();
-    _keepAwake(false);
+    ScreenAwake.release();
     super.dispose();
-  }
-
-  /// Que la TV no apague la pantalla en medio de la partida.
-  static Future<void> _keepAwake(bool on) async {
-    try {
-      await WakelockPlus.toggle(enable: on);
-    } catch (_) {
-      // Sin soporte (algunos navegadores): no es grave.
-    }
   }
 
   void _onChange() {

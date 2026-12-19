@@ -78,7 +78,10 @@ class _ConfigScreenState extends State<ConfigScreen> {
     if (_step < 3) {
       setState(() => _step++);
     } else {
-      _run(session.start);
+      _run(() {
+        session.start();
+        Services.of(context).lastConfig = session.state.value.config;
+      });
     }
   }
 

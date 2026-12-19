@@ -19,7 +19,14 @@ class StartScreen extends StatefulWidget {
 }
 
 class _StartScreenState extends State<StartScreen> with RouteAware {
-  HostSession? _resumable;
+  /// Código de la partida que se puede retomar. La sesión se abre recién al
+  /// tocar "Retomar": una sesión abierta aquí con datos viejos podía guardarse
+  /// encima de la partida (por ejemplo, al llegar un pedido para unirse).
+  String? _resumable;
+
+  /// Sube en cada revisión; una revisión que termina tarde se descarta.
+  int _check = 0;
+  bool _resuming = false;
   bool _checked = false;
   AppUpdate? _update;
 
@@ -40,7 +47,6 @@ class _StartScreenState extends State<StartScreen> with RouteAware {
   @override
   void dispose() {
     routeObserver.unsubscribe(this);
-    _resumable?.dispose();
     super.dispose();
   }
 
@@ -58,35 +64,46 @@ class _StartScreenState extends State<StartScreen> with RouteAware {
   /// Si este celular era líder de una partida que sigue abierta, ofrece retomarla.
   Future<void> _checkResume() async {
     final services = Services.of(context);
+    final check = ++_check;
     final code = services.leaderCode;
-    final previous = _resumable;
-    if (previous != null) {
-      _resumable = null;
-      await previous.dispose();
-    }
     if (code == null) {
-      if (mounted) setState(() {});
+      if (mounted) setState(() => _resumable = null);
       return;
     }
     try {
-      final session = await HostSession.resume(
-          backend: services.backend, code: code, random: services.random, dictionary: services.dictionary);
-      if (session == null) {
-        services.leaderCode = null;
-      } else if (mounted) {
-        setState(() => _resumable = session);
-      } else {
-        await session.dispose();
-      }
+      final ok = await HostSession.isResumable(services.backend, code);
+      if (check != _check || !mounted) return;
+      if (!ok) services.leaderCode = null;
+      setState(() => _resumable = ok ? code : null);
     } catch (_) {
       // Sin conexión: se ofrecerá la próxima vez.
     }
   }
 
-  void _resume() {
-    final session = _resumable!;
-    setState(() => _resumable = null);
-    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => LeaderRoot(session: session)));
+  Future<void> _resume() async {
+    final code = _resumable;
+    if (code == null || _resuming) return;
+    final services = Services.of(context);
+    _resuming = true;
+    try {
+      final session = await HostSession.resume(
+          backend: services.backend, code: code, random: services.random, dictionary: services.dictionary);
+      if (!mounted) {
+        await session?.dispose();
+        return;
+      }
+      setState(() => _resumable = null);
+      if (session == null) {
+        if (services.leaderCode == code) services.leaderCode = null;
+        showMessage(context, 'Esa partida ya no existe.');
+        return;
+      }
+      await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => LeaderRoot(session: session)));
+    } catch (_) {
+      if (mounted) showMessage(context, 'No se pudo conectar. Revisa tu conexión.');
+    } finally {
+      _resuming = false;
+    }
   }
 
   /// Abre la descarga de la APK nueva; Android ofrece instalarla encima.
@@ -133,7 +150,7 @@ class _StartScreenState extends State<StartScreen> with RouteAware {
             ],
             if (_resumable != null) ...[
               OutlineButton(
-                '▶ Retomar partida ${_resumable!.code}',
+                '▶ Retomar partida $_resumable',
                 onPressed: _resume,
                 color: Palette.gold,
                 borderColor: Palette.gold.withValues(alpha: .5),

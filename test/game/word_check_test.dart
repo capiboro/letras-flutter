@@ -30,6 +30,16 @@ void main() {
       expect(normalizeWord('ÁRBOL'), 'ARBOL');
     });
 
+    test('tildes escritas como signo aparte (algunos teclados)', () {
+      // n + tilde combinada, o + acento combinado, u + diéresis combinada.
+      expect(normalizeWord('nin\u0303o'), 'NIÑO');
+      expect(normalizeWord('N\u0303ANDU\u0301'), 'ÑANDU');
+      expect(normalizeWord('cancio\u0301n'), 'CANCION');
+      expect(normalizeWord('pingu\u0308ino'), 'PINGUINO');
+      expect(normalizeWord('\u0303ala'), 'ALA', reason: 'sin letra antes, el signo se quita');
+      expect(normalizeWord('ni\u0303o'), 'NIO', reason: 'la tilde de la Ñ solo sobre la N');
+    });
+
     test('espacios de sobra', () {
       expect(normalizeWord('  gato   pato  '), 'GATO PATO');
       expect(normalizeWord('   '), '');
