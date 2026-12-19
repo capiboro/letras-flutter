@@ -73,6 +73,13 @@
 
 Hechos el 2026-12-18: #1, #2, #4, #5, #6, #10 y #11 (ver arriba). Quedan #3, #7, #8 y #9.
 
+Propuesta para la próxima sesión (Boris aún no la confirma):
+- **#8:** quitar de las reglas el borrado de partidas de más de 2 horas (la app no lo usa;
+  solo serviría para borrar una partida ajena). Hay que publicar las reglas.
+- **#3:** marcar al jugador como "se fue" (conserva sus puntos, se salta en los turnos y el
+  modo Escrito no lo espera), desde el marcador del líder.
+- **#7:** dejarlo como riesgo conocido por ahora.
+
 1. Puede quedar una segunda copia de la partida del líder con datos viejos si se vuelve al
    inicio mientras se revisa si hay una partida para retomar (red lenta); al llegar un pedido
    para unirse, guarda su estado viejo encima.
